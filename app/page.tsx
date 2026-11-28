@@ -668,6 +668,7 @@ export default function Home() {
   const [viewingProfile, setViewingProfile] = useState<UserProfile | null>(null);
   // 공간 공개 범위(profiles.space_visibility, supabase/space-visibility.sql): 그 공간의 게시물 목록을 누가 볼 수 있는지 (운영자 2026-11-15)
   const [viewingSpaceVis, setViewingSpaceVis] = useState<Visibility>('public');
+  const [spaceVisFor, setSpaceVisFor] = useState<string | null>(null); // 공개 범위를 불러온 공간 — 불러오기 전에는 그 공간 글을 숨김 (2026-11-28 점검: 앞 공간 값으로 잠깐 보였음)
   const [spaceVisReady, setSpaceVisReady] = useState(true); // false = SQL 전
   const [spaceMusicAuto, setSpaceMusicAutoState] = useState(true); // 공간 음악 저절로 틀기 (이 휴대폰, lib/space-music)
   useEffect(() => { setSpaceMusicAutoState(getSpaceMusicAuto()); }, []);
@@ -1262,6 +1263,7 @@ export default function Home() {
     if (data && latestViewingUserIdRef.current === userId) setViewingProfile(data);
     supabase.from('profiles').select('space_visibility').eq('id', userId).maybeSingle().then(({ data: sv, error }) => {
       if (latestViewingUserIdRef.current !== userId) return;
+      setSpaceVisFor(userId);
       if (error) { setSpaceVisReady(false); setViewingSpaceVis('public'); return; }
       setSpaceVisReady(true);
       const v = (sv as { space_visibility?: string } | null)?.space_visibility;
@@ -2983,6 +2985,7 @@ export default function Home() {
     };
     const setMine = (on: boolean) => setMyPostReactions(prev => { const next = new Set(prev); if (on) next.add(key); else next.delete(key); return next; });
     setMine(!had); bump(had ? -1 : 1);
+    let wrote = false;
     try {
       // 서버의 실제 상태로 다시 확인 (다른 기기에서 바꿨을 수도)
       const { data: existing } = await supabase.from('post_reactions').select('id').eq('post_id', postId).eq('user_id', user.id).eq('reaction_type', type).maybeSingle();
@@ -2990,12 +2993,15 @@ export default function Home() {
       if (!had && !existing) ({ error } = await supabase.from('post_reactions').insert({ post_id: postId, user_id: user.id, reaction_type: type }));
       else if (had && existing) ({ error } = await supabase.from('post_reactions').delete().eq('id', existing.id));
       if (error) { setMine(had); bump(had ? 1 : -1); return; }
+      wrote = true;
       // 숫자는 DB 가 센 값으로 맞춤 (supabase/security-hardening.sql)
       const { data: fresh } = await supabase.from('posts').select('pray_count, like_count').eq('id', postId).maybeSingle();
       if (!fresh) return;
       const updateField = type === 'pray' ? { pray_count: fresh.pray_count ?? 0 } : { like_count: fresh.like_count ?? 0 };
       setPosts(prev => prev.map(p => p.id === postId ? { ...p, ...updateField } : p));
       setStoryPosts(prev => prev.map(p => p.id === postId ? { ...p, ...updateField } : p));
+    } catch {
+      if (!wrote) { setMine(had); bump(had ? 1 : -1); } // 인터넷이 끊기는 등으로 저장 전에 멈추면 되돌림
     } finally {
       reactingRef.current.delete(key);
     }
@@ -4697,7 +4703,8 @@ export default function Home() {
   const composerTagSuggestions = popularHashtags(posts.map(p => p.content), 12).map(t => t.tag).filter(t => !usedInDraft.has(t)).slice(0, 8);
 
   const myPosts = posts.filter(post => post.user_id === viewingUserId);
-  const spaceBlocked = !!viewingUserId && user?.id !== viewingUserId && !isAdmin && (viewingSpaceVis === 'private' || (viewingSpaceVis === 'followers' && !followingIds.has(viewingUserId)));
+  const spaceVisPending = !!viewingUserId && user?.id !== viewingUserId && !isAdmin && spaceVisFor !== viewingUserId;
+  const spaceBlocked = spaceVisPending || !!viewingUserId && user?.id !== viewingUserId && !isAdmin && (viewingSpaceVis === 'private' || (viewingSpaceVis === 'followers' && !followingIds.has(viewingUserId)));
   // 고른 내 게시물들을 한꺼번에 나만 보기(감추기)·전체 공개(다시 보이기)로
   const bulkVisibility = async (v: Visibility) => {
     if (!hidePick || hidePick.size === 0 || hideBusy || !user) return;
@@ -5933,6 +5940,7 @@ export default function Home() {
           {(() => {
             const owner = user?.id === viewingUserId;
             const blocked = !owner && !isAdmin && (viewingSpaceVis === 'private' || (viewingSpaceVis === 'followers' && !(viewingUserId && followingIds.has(viewingUserId))));
+            if (spaceVisPending) return <div className="border-t border-stone-200 bg-white px-6 py-14 text-center text-stone-400 text-sm">불러오는 중…</div>;
             if (!blocked) return null;
             return (
               <div className="border-t border-stone-200 bg-white px-6 py-14 text-center">
