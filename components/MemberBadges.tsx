@@ -1,5 +1,6 @@
 'use client';
 
+import { fetchAllRows } from '@/lib/fetch-all';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { supabase } from '@/lib/supabase';
@@ -491,7 +492,7 @@ export function BadgeGrantSheet({ user, onClose, onGranted }: { user: { id: stri
   useEffect(() => {
     let alive = true;
     (async () => {
-      const { data } = await supabase.from('member_badges').select('user_id, badge_key').eq('auto', true);
+      const { data } = await fetchAllRows<{ user_id: string; badge_key: string }>((a, b) => supabase.from('member_badges').select('user_id, badge_key').eq('auto', true).order('id').range(a, b)); // 1000줄 넘어도 끝까지 (등급 뱃지도 auto 라 많음)
       if (!alive || !data) return;
       const ids = Array.from(new Set((data as { user_id: string }[]).map(r => r.user_id)));
       const { data: profiles } = ids.length > 0 ? await supabase.from('profiles').select('id, baptismal_name').in('id', ids) : { data: [] };

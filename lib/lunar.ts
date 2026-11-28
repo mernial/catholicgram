@@ -2,7 +2,11 @@
 // 따로 라이브러리 없이 브라우저·서버(Node)에 들어 있는 한국 음력(단기, ko-KR-u-ca-dangi) 달력을 쓴다.
 // 오늘(한국 날짜)부터 하루씩 넘기며 음력 월·일이 같은 첫 날을 찾는다 (윤달은 건너뜀, 그 달에 30일이 없으면 29일)
 const fmt = (() => {
-  try { return new Intl.DateTimeFormat('ko-KR-u-ca-dangi', { timeZone: 'UTC', month: 'numeric', day: 'numeric' }); } catch { return null; }
+  try {
+    const f = new Intl.DateTimeFormat('ko-KR-u-ca-dangi', { timeZone: 'UTC', month: 'numeric', day: 'numeric' });
+    // 음력 달력이 없는 브라우저는 오류 없이 양력으로 바꿔치기하므로, 정말 음력(dangi)인지 확인 (2026-11-28 점검)
+    return f.resolvedOptions().calendar === 'dangi' ? f : null;
+  } catch { return null; }
 })();
 
 export const lunarSupported = () => !!fmt;

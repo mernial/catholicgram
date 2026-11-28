@@ -27,7 +27,7 @@ export default function SortableTiles({ tiles, storageKey, className, tileClassN
   }, [tiles, order]);
 
   const [dragKey, setDragKey] = useState<string | null>(null);
-  const press = useRef<{ key: string; x: number; y: number; timer: ReturnType<typeof setTimeout> | null; moved: boolean } | null>(null);
+  const press = useRef<{ key: string; x: number; y: number; id: number; timer: ReturnType<typeof setTimeout> | null; moved: boolean } | null>(null);
   const dragging = useRef<string | null>(null);
   const suppressClick = useRef(false);
   const gridRef = useRef<HTMLDivElement>(null);
@@ -47,7 +47,10 @@ export default function SortableTiles({ tiles, storageKey, className, tileClassN
     if (press.current?.timer) clearTimeout(press.current.timer);
     press.current = null;
     if (dragging.current) {
-      saveOrder(storageKey, liveOrder.current);
+      // 지금 안 보이는 칸(조건에 따라 숨은 아이콘)의 자리도 잃지 않게 예전 순서에서 다시 끼워 넣음 (2026-11-28 점검)
+      const live = [...liveOrder.current];
+      readOrder(storageKey).forEach((k, i) => { if (!live.includes(k)) live.splice(Math.min(i, live.length), 0, k); });
+      saveOrder(storageKey, live);
       suppressClick.current = true;
       setTimeout(() => { suppressClick.current = false; }, 350);
     }
@@ -57,11 +60,12 @@ export default function SortableTiles({ tiles, storageKey, className, tileClassN
 
   const onPointerDown = (key: string) => (e: React.PointerEvent) => {
     if (e.button !== 0) return;
-    const p = { key, x: e.clientX, y: e.clientY, timer: null as ReturnType<typeof setTimeout> | null, moved: false };
+    const p = { key, x: e.clientX, y: e.clientY, id: e.pointerId, timer: null as ReturnType<typeof setTimeout> | null, moved: false };
     p.timer = setTimeout(() => {
       if (press.current !== p || p.moved) return;
       dragging.current = key;
       setDragKey(key);
+      try { gridRef.current?.setPointerCapture(p.id); } catch { /* 무시 */ } // 마우스로 칸 밖에서 놓아도 끝나게
       try { navigator.vibrate?.(15); } catch { /* 무시 */ }
     }, HOLD_MS);
     press.current = p;

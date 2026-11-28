@@ -92,6 +92,8 @@ export default function FeedbackModal({ user, isAdmin, initialView, onClose, sen
   const [reportReplyDrafts, setReportReplyDrafts] = useState<{ [id: string]: string }>({});
   const [reports, setReports] = useState<Report[]>([]);
   const jumpedRef = useRef(false);
+  const [pendingCnt, setPendingCnt] = useState(0); // 관리자: 답 안 한 건의 수 (탭 이름 옆 숫자)
+  useEffect(() => { if (isAdmin) supabase.from('feedback').select('id', { count: 'exact', head: true }).is('admin_reply', null).then(({ count }) => setPendingCnt(count || 0)); }, [isAdmin, view]);
   const [category, setCategory] = useState<Feedback['category']>('suggestion');
   const [content, setContent] = useState('');
   const [sending, setSending] = useState(false);
@@ -111,10 +113,13 @@ export default function FeedbackModal({ user, isAdmin, initialView, onClose, sen
   const [replyDrafts, setReplyDrafts] = useState<{ [id: string]: string }>({});
   const [openAnsweredId, setOpenAnsweredId] = useState<string | null>(null); // 답변한 건의: 눌러서 펼친 것
 
-  const fetchItems = async (mode: 'mine' | 'inbox') => {
+  const fetchItems = async (mode: 'mine' | 'inbox' | 'answered') => {
     setLoading(true);
     let query = supabase.from('feedback').select('*').order('created_at', { ascending: false }).limit(200);
     if (mode === 'mine') query = query.eq('user_id', user.id);
+    // 관리자: 받은 건의함은 답 안 한 것만, 답변한 건의는 답한 것만 따로 (예전엔 최근 200건을 섞어 받아 오래된 미답 건의가 빠졌음, 2026-11-28 점검)
+    else if (mode === 'inbox') query = query.is('admin_reply', null);
+    else query = query.not('admin_reply', 'is', null);
     const { data, error } = await query;
     setLoading(false);
     if (error) {
@@ -182,7 +187,7 @@ export default function FeedbackModal({ user, isAdmin, initialView, onClose, sen
   useEffect(() => {
     if (view === 'reports') fetchReports();
     else if (view === 'mybugs') { fetchItems('mine'); fetchReports(); }
-    else if (view !== 'write') fetchItems(view === 'answered' ? 'inbox' : view);
+    else if (view !== 'write') fetchItems(view);
   }, [view]);
 
   const handleSend = async (e: React.FormEvent) => {
@@ -218,7 +223,7 @@ export default function FeedbackModal({ user, isAdmin, initialView, onClose, sen
     alert(onlyFirst
       ? '건의사항이 운영자에게 전달되었습니다. 감사합니다 🙏\n(사진은 지금 첫 장만 보내졌어요 — 여러 장 보내기를 준비 중이에요. 관리자: supabase/feedback-photos.sql 실행 필요)'
       : '건의사항이 운영자에게 전달되었습니다. 감사합니다 🙏');
-    setView('mine');
+    setView(category === 'bug' ? 'mybugs' : 'mine'); // 오류 신고는 '내 신고'에 보임
   };
 
   const updateStatus = async (item: Feedback, status: Feedback['status']) => {
@@ -256,7 +261,7 @@ export default function FeedbackModal({ user, isAdmin, initialView, onClose, sen
       : view === 'mine' ? items.filter(f => f.category !== 'bug')
         : view === 'mybugs' ? items.filter(f => f.category === 'bug')
           : items;
-  const pendingCount = items.filter(f => !f.admin_reply).length;
+  const pendingCount = view === 'inbox' ? items.filter(f => !f.admin_reply).length : pendingCnt;
 
   // 관리자(운영자)에게는 '건의하기'·'내 건의'가 필요 없으므로 받은 건의·답변·신고만
   const tabs: { key: typeof view; label: string }[] = [

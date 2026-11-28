@@ -13,9 +13,9 @@ export async function POST(request: Request) {
   const ok = (u?: string) => typeof u === 'string' && /^https:\/\//.test(u) && u.length < 2000;
   if (!ok(oldEndpoint) || !ok(endpoint) || !keys?.p256dh || !keys?.auth) return Response.json({ error: 'bad request' }, { status: 400 });
   const admin = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
-  const { data: old } = await admin.from('push_subscriptions').select('id').eq('endpoint', oldEndpoint!).maybeSingle();
+  const { data: old } = await admin.from('push_subscriptions').select('id, user_id').eq('endpoint', oldEndpoint!).maybeSingle();
   if (!old) return Response.json({ skipped: 'unknown' });
-  if (oldEndpoint !== endpoint) await admin.from('push_subscriptions').delete().eq('endpoint', endpoint!); // 새 주소가 이미 있으면 겹치지 않게
-  const { error } = await admin.from('push_subscriptions').update({ endpoint, p256dh: keys.p256dh, auth: keys.auth }).eq('id', old.id);
+  if (oldEndpoint !== endpoint) await admin.from('push_subscriptions').delete().eq('endpoint', endpoint!).eq('user_id', old.user_id); // 새 주소가 이미 있으면 겹치지 않게 (같은 교우 것만)
+  const { error } = await admin.from('push_subscriptions').update({ endpoint, p256dh: keys.p256dh, auth: keys.auth, last_seen: new Date().toISOString() }).eq('id', old.id);
   return Response.json(error ? { error: error.message } : { updated: true });
 }

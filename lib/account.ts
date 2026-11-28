@@ -6,6 +6,12 @@ export async function clearPrivateData() {
   try { ['linkLog', 'handledLinks', 'chatUserId', 'viewingUserId', 'activeTab'].forEach(k => localStorage.removeItem(k)); } catch { /* 무시 */ }
 }
 export async function signOutAndClear() {
+  // 이 기기의 알림 구독을 내 계정에서 뗀다 — 안 떼면 같은 휴대폰으로 다른 교우가 로그인해도 내 메시지·댓글 알림이 그 휴대폰에 계속 감 (2026-11-28 점검)
+  try {
+    const reg = typeof navigator !== 'undefined' ? await navigator.serviceWorker?.getRegistration('/sw.js') : undefined;
+    const sub = await reg?.pushManager.getSubscription();
+    if (sub) await supabase.from('push_subscriptions').delete().eq('endpoint', sub.endpoint);
+  } catch { /* 무시 */ }
   await supabase.auth.signOut().catch(() => {});
   await clearPrivateData();
 }

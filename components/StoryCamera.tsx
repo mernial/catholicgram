@@ -48,7 +48,8 @@ export default function StoryCamera({ onShot, onUnavailable, onGallery, children
     // onUnavailable 은 부모가 새로 만들어도 다시 켜지 않음
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [facing]);
-  useEffect(() => () => { if (recRef.current) { clearInterval(recRef.current.timer); try { recRef.current.mr.stop(); } catch { /* */ } } }, []);
+  // 찍는 중에 창을 닫으면(뒤로가기) 찍던 영상은 버림 — 예전엔 닫은 뒤에 onstop 이 돌아 '새 스토리' 미리보기가 불쑥 떴음 (2026-11-28 점검)
+  useEffect(() => () => { if (recRef.current) { clearInterval(recRef.current.timer); recRef.current.mr.onstop = null; try { recRef.current.mr.stop(); } catch { /* */ } } }, []);
 
   const mirror = facing === 'user';
   const takePhoto = () => {

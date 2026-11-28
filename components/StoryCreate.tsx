@@ -117,7 +117,8 @@ function TextStory({ music, onPickMusic, onDone, onCancel }: {
   );
 }
 
-export default function StoryCreate({ onClose, onFile, onPickMusic }: {
+export default function StoryCreate({ onClose, onFile, onPickMusic, paused = false }: {
+  paused?: boolean; // '새 스토리' 미리보기가 위에 떠 있는 동안 — 카메라·마이크를 끔 (2026-11-28 점검: 미리보기 뒤에서 계속 켜져 있었음)
   onClose: () => void;
   onFile: (f: File, music?: StoryMusic | null) => void; // 고르거나 만든 사진·영상 → '새 스토리' 미리보기
   onPickMusic: (cb: (m: StoryMusic) => void) => void;
@@ -176,7 +177,7 @@ export default function StoryCreate({ onClose, onFile, onPickMusic }: {
             <button onClick={() => setPicking(false)} className="mt-2 px-4 py-2 rounded-full border border-white/40 text-[0.875rem] font-bold">카메라로 돌아가기</button>
           </div>
         )}
-        {!picking && !textMode && !collageFiles && (
+        {!picking && !paused && !textMode && !collageFiles && (
           <StoryCamera onShot={f => onFile(f)} onUnavailable={why => setCamOff(why)} onGallery={() => openPicker(galleryRef.current)}>
             <div className="absolute top-0 inset-x-0 flex items-center justify-between px-2 pt-[calc(0.5rem+env(safe-area-inset-top))] pb-2 bg-gradient-to-b from-black/50 to-transparent">
               <button onClick={onClose} className="w-11 h-11 flex items-center justify-center text-3xl leading-none drop-shadow" aria-label="닫기">×</button>

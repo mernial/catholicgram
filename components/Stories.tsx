@@ -108,16 +108,27 @@ export default function Stories({ posts, unavailable, openRequest, onOpenHandled
   }, [authorIds]);
 
   // 사람별로 묶기: 나 → 안 본 스토리가 있는 사람(팔로우 먼저) → 다 본 사람
+  const frozenOrderRef = useRef<string[] | null>(null);
   const groups = useMemo(() => {
     const byUser = new Map<string, Story[]>();
     stories.filter(s => !blockedIds.has(s.user_id)).forEach(s => { byUser.set(s.user_id, [...(byUser.get(s.user_id) || []), s]); });
     const list = Array.from(byUser.entries()).map(([userId, items]) => ({ userId, items, unseen: items.some(i => !seen.includes(i.id)), last: items[items.length - 1].created_at }));
     const rank = (g: typeof list[number]) => (g.userId === me?.id ? 0 : g.unseen ? (followingIds.has(g.userId) ? 1 : 2) : 3);
-    return list.sort((a, b) => rank(a) - rank(b) || b.last.localeCompare(a.last));
-  }, [stories, seen, followingIds, blockedIds, me?.id]);
+    list.sort((a, b) => rank(a) - rank(b) || b.last.localeCompare(a.last));
+    // 보는 동안은 순서를 그대로 둔다 — 예전엔 본 사람이 뒤로 밀리면서 칸 번호(pos)가 다음 사람을 가리켜, 보지도 않은 스토리가 '봤음'이 되고 줄줄이 건너뜀 (2026-11-28 점검)
+    const fo = viewerOpen ? frozenOrderRef.current : null;
+    if (fo) { const at = (u: string) => { const i = fo.indexOf(u); return i < 0 ? 1e9 : i; }; list.sort((a, b) => at(a.userId) - at(b.userId)); }
+    return list;
+  }, [stories, seen, followingIds, blockedIds, me?.id, viewerOpen]);
+  useEffect(() => {
+    if (viewerOpen) { if (!frozenOrderRef.current) frozenOrderRef.current = groups.map(g => g.userId); }
+    else frozenOrderRef.current = null;
+  }, [viewerOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   const myGroupIndex = groups.findIndex(g => g.userId === me?.id);
 
   const current = groups[pos.user]?.items[pos.item];
+  // 보던 스토리가 사라지면(지워짐·24시간 지남) 빈 화면으로 멈추지 않고 닫음
+  useEffect(() => { if (viewerOpen && groups.length > 0 && !current) setViewerOpen(false); }, [viewerOpen, current, groups.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 방금 올린 내 스토리를 바로 보여 줌
   useEffect(() => {
@@ -348,6 +359,7 @@ export default function Stories({ posts, unavailable, openRequest, onOpenHandled
   };
   const post = async () => {
     if (!draft || !me) return;
+    const job = videoJobRef.current; // 올리는 중에 '취소'·뒤로가기를 누르면 올리지 않음 (2026-11-28 점검: 취소했는데 올라가고 팔로워 알림까지 감)
     setPosting(true);
     try {
       let media: { images: string[]; video_url?: string; video_poster?: string | null };
@@ -391,6 +403,7 @@ export default function Stories({ posts, unavailable, openRequest, onOpenHandled
         const name = `story_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.jpg`;
         media = { images: [await uploadMedia(compressed, { kind: 'stories', ext: 'jpg', contentType: 'image/jpeg', bucket: 'community-images', path: name })] };
       }
+      if (job !== videoJobRef.current) return;
       const row: Record<string, unknown> = { user_id: me.id, author_name: me.name, content: clipText(caption.trim(), 100), ...media, is_story: true };
       let { data: created, error } = await supabase.from('posts').insert(draftMusic ? { ...row, music: draftMusic.value, music_title: draftMusic.title } : row).select('id');
       if (error && draftMusic && (error.code === 'PGRST204' || error.code === '42703')) ({ data: created, error } = await supabase.from('posts').insert(row).select('id')); // 음악 칸이 없으면 음악 없이
@@ -462,7 +475,7 @@ export default function Stories({ posts, unavailable, openRequest, onOpenHandled
         )}
       </div>
       <input ref={fileRef} type="file" accept="image/*,video/*" className="hidden" onChange={onFile} />
-      {showCreate && <StoryCreate onClose={() => setShowCreate(false)} onFile={(f, m) => startDraft(f, m || null)} onPickMusic={cb => onPickMusic?.(cb)} />}
+      {showCreate && <StoryCreate paused={!!draft} onClose={() => setShowCreate(false)} onFile={(f, m) => startDraft(f, m || null)} onPickMusic={cb => onPickMusic?.(cb)} />}
 
       {/* 올리기 미리보기 */}
       {draft && (

@@ -1,5 +1,6 @@
 import { nextSolarOfLunar } from '@/lib/lunar';
 import webpush from 'web-push';
+import { PUSH_OPTIONS } from '@/lib/push-devices';
 import { createClient } from '@supabase/supabase-js';
 import { VAPID_PUBLIC_KEY } from '@/lib/push';
 import { CHEER_ICON, CHEER_WORD, cheerKindOf, cheerWordOfMany, selfCheer, todayFeastKeys, todayKst, type CheerKind } from '@/lib/feast';
@@ -123,7 +124,7 @@ export async function GET(request: Request) {
   webpush.setVapidDetails('mailto:yunho-jo@casuwon.or.kr', VAPID_PUBLIC_KEY, vapidPrivateKey);
   const sends = subscriptions.flatMap(sub => (messages.get(sub.user_id) || []).map(payload => ({ sub, payload })));
   const results = await Promise.allSettled(sends.map(({ sub, payload }) =>
-    webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, JSON.stringify(payload))
+    webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, JSON.stringify(payload), PUSH_OPTIONS)
   ));
 
   // 만료되었거나 해지된 구독은 정리
