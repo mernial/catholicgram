@@ -39,11 +39,11 @@ export function AppKindCard({ mark, onClose, onHowToDelete }: { mark: AppMark; o
       <button onClick={onClose} className="absolute top-2 right-2 w-8 h-8 text-stone-400 text-xl leading-none" aria-label="닫기">×</button>
       <p className="font-bold text-amber-900 text-[1rem] pr-6">⚠️ 지금 보고 계신 것은 예전 앱이에요</p>
       <p className="mt-1 text-[0.875rem] text-stone-700 leading-relaxed">
-        테스터 앱은 <b>Play 스토어에서 받은 가톨릭그램</b>이에요. 그 앱을 열면 맨 위에 <b className="text-emerald-800">✓ Play 테스트 앱</b>이 보여요.<br />
+        이제 <b>Play 스토어에서 받은 가톨릭그램</b>을 써 주세요.<br />
         그 앱이 잘 열리면, <b>방금 누르신 이 아이콘(예전 앱)</b>은 홈 화면에서 꾹 눌러 <b>삭제</b>해 주세요. 글·메시지는 그대로예요.
       </p>
       <div className="mt-2.5 flex gap-2">
-        <a href={playAppIntent()} className="flex-1 py-2.5 rounded-xl bg-emerald-700 text-white text-[0.9375rem] font-bold text-center">Play 테스트 앱 열기</a>
+        <a href={playAppIntent()} className="flex-1 py-2.5 rounded-xl bg-emerald-700 text-white text-[0.9375rem] font-bold text-center">Play 스토어 앱 열기</a>
         <button onClick={onHowToDelete} className="flex-1 py-2.5 rounded-xl border border-amber-300 bg-white text-amber-900 text-[0.9375rem] font-bold">이 앱 지우는 방법</button>
       </div>
     </div>
