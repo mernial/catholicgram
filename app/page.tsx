@@ -2964,29 +2964,41 @@ export default function Home() {
   // 사진·영상을 두 번 누르면 공감 (이미 공감했으면 그대로 두기)
   const likeByDoubleTap = (postId: string) => handleReaction(postId, 'like', true);
 
+  // 공감·기도: 누르는 즉시 화면에 반영하고, 서버 일이 끝날 때까지 같은 글의 같은 단추는 한 번만 (교우 신고 2026-11-28: 하트가 나타났다 사라짐 —
+  // 예전엔 서버 답을 기다린 뒤에야 하트가 바뀌어, 반응이 없는 줄 알고 한 번 더 누르면 두 번째 누름이 방금 단 하트를 다시 뗐음)
+  const reactingRef = useRef<Set<string>>(new Set());
   const handleReaction = async (postId: string, type: 'pray' | 'like', onlyAdd = false) => {
     if (!user) { setShowAuthModal(true); return; }
     if (!requireProfile()) return;
     if (!posts.some((p) => p.id === postId) && !storyPosts.some(p => p.id === postId)) return;
-    const { data: existing } = await supabase.from('post_reactions').select('id').eq('post_id', postId).eq('user_id', user.id).eq('reaction_type', type).maybeSingle();
-    if (existing && onlyAdd) return;
-    const { error } = existing
-      ? await supabase.from('post_reactions').delete().eq('id', existing.id)
-      : await supabase.from('post_reactions').insert({ post_id: postId, user_id: user.id, reaction_type: type });
-    if (error) return;
-    setMyPostReactions(prev => {
-      const next = new Set(prev);
-      if (existing) next.delete(`${postId}:${type}`); else next.add(`${postId}:${type}`);
-      return next;
-    });
-    // 화면의 숫자에 ±1 하지 않고 글의 숫자 칸을 다시 읽는다
-    // (숫자 칸은 DB 가 반응이 생기고 없어질 때 직접 센다 — supabase/security-hardening.sql.
-    //  누가 어느 글에 반응했는지는 본인 것만 읽을 수 있다 — supabase/privacy-hardening.sql)
-    const { data: fresh } = await supabase.from('posts').select('pray_count, like_count').eq('id', postId).maybeSingle();
-    if (!fresh) return;
-    const updateField = type === 'pray' ? { pray_count: fresh.pray_count ?? 0 } : { like_count: fresh.like_count ?? 0 };
-    setPosts(prev => prev.map(p => p.id === postId ? { ...p, ...updateField } : p));
-    setStoryPosts(prev => prev.map(p => p.id === postId ? { ...p, ...updateField } : p));
+    const key = `${postId}:${type}`;
+    if (reactingRef.current.has(key)) return;
+    const had = myPostReactions.has(key);
+    if (had && onlyAdd) return;
+    reactingRef.current.add(key);
+    const field = type === 'pray' ? 'pray_count' : 'like_count';
+    const bump = (d: number) => {
+      const f = (p: Post) => p.id === postId ? { ...p, [field]: Math.max(0, (p[field] ?? 0) + d) } : p;
+      setPosts(prev => prev.map(f)); setStoryPosts(prev => prev.map(f));
+    };
+    const setMine = (on: boolean) => setMyPostReactions(prev => { const next = new Set(prev); if (on) next.add(key); else next.delete(key); return next; });
+    setMine(!had); bump(had ? -1 : 1);
+    try {
+      // 서버의 실제 상태로 다시 확인 (다른 기기에서 바꿨을 수도)
+      const { data: existing } = await supabase.from('post_reactions').select('id').eq('post_id', postId).eq('user_id', user.id).eq('reaction_type', type).maybeSingle();
+      let error: { message: string } | null = null;
+      if (!had && !existing) ({ error } = await supabase.from('post_reactions').insert({ post_id: postId, user_id: user.id, reaction_type: type }));
+      else if (had && existing) ({ error } = await supabase.from('post_reactions').delete().eq('id', existing.id));
+      if (error) { setMine(had); bump(had ? 1 : -1); return; }
+      // 숫자는 DB 가 센 값으로 맞춤 (supabase/security-hardening.sql)
+      const { data: fresh } = await supabase.from('posts').select('pray_count, like_count').eq('id', postId).maybeSingle();
+      if (!fresh) return;
+      const updateField = type === 'pray' ? { pray_count: fresh.pray_count ?? 0 } : { like_count: fresh.like_count ?? 0 };
+      setPosts(prev => prev.map(p => p.id === postId ? { ...p, ...updateField } : p));
+      setStoryPosts(prev => prev.map(p => p.id === postId ? { ...p, ...updateField } : p));
+    } finally {
+      reactingRef.current.delete(key);
+    }
   };
   const fetchNotifications = async (userId: string) => {
     const myHandle = myHandleRef.current;
