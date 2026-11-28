@@ -1,3 +1,4 @@
+import { fetchAllRows } from '@/lib/fetch-all';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { StatKey } from '@/lib/badges';
 
@@ -9,13 +10,13 @@ export async function computeMemberStats(admin: SupabaseClient, userId: string):
   const stickerLike = '[%]%'; // 이모티콘 글 '[아멘이] 안녕!' (lib/stickers) — LIKE 의 [ 는 그냥 글자
   const [posts, comments, feedback, bugs, intentions, lounge, sessions, likesGiven, praysGiven, intentionPrays, followers, following, dms, groupMsgs, anonReplies, commentIds,
     replies, letters, reactC, reactM, reactG, reactL, stkM, stkG, stkL, myComments, userRow] = await Promise.all([
-    admin.from('posts').select('like_count, pray_count, images, video_url, is_story, music, created_at, content').eq('user_id', userId).limit(5000),
+    fetchAllRows((a, b) => admin.from('posts').select('like_count, pray_count, images, video_url, is_story, music, created_at, content').eq('user_id', userId).order('created_at').range(a, b), 10000),
     n(head('comments').eq('user_id', userId)),
     n(head('feedback').eq('user_id', userId).eq('category', 'suggestion')),
     n(head('feedback').eq('user_id', userId).eq('category', 'bug')),
     n(head('prayer_intentions').eq('user_id', userId)),
     n(head('lounge_messages').eq('user_id', userId).is('deleted_at', null)),
-    admin.from('app_sessions').select('started_at').eq('user_id', userId).limit(20000),
+    fetchAllRows((a, b) => admin.from('app_sessions').select('started_at').eq('user_id', userId).order('started_at').range(a, b), 30000),
     n(head('post_reactions').eq('user_id', userId).eq('reaction_type', 'like')),
     n(head('post_reactions').eq('user_id', userId).eq('reaction_type', 'pray')),
     n(admin.from('intention_prayers').select('intention_id', { count: 'exact', head: true }).eq('user_id', userId)),
@@ -24,7 +25,7 @@ export async function computeMemberStats(admin: SupabaseClient, userId: string):
     n(head('messages').eq('sender_id', userId)),
     n(head('group_chat_messages').eq('user_id', userId).eq('kind', 'text')),
     n(head('anon_replies').eq('user_id', userId).eq('is_post_author', false)),
-    admin.from('comments').select('id').eq('user_id', userId).limit(5000),
+    fetchAllRows((a, b) => admin.from('comments').select('id').eq('user_id', userId).order('id').range(a, b), 10000),
     n(head('comments').eq('user_id', userId).not('parent_id', 'is', null)),
     n(head('letters').eq('user_id', userId)),
     n(admin.from('comment_reactions').select('comment_id', { count: 'exact', head: true }).eq('user_id', userId)),
@@ -34,7 +35,7 @@ export async function computeMemberStats(admin: SupabaseClient, userId: string):
     n(head('messages').eq('sender_id', userId).like('content', stickerLike)),
     n(head('group_chat_messages').eq('user_id', userId).like('content', stickerLike)),
     n(head('lounge_messages').eq('user_id', userId).like('content', stickerLike)),
-    admin.from('comments').select('post_id, created_at').eq('user_id', userId).limit(5000),
+    fetchAllRows((a, b) => admin.from('comments').select('post_id, created_at').eq('user_id', userId).order('created_at').range(a, b), 10000),
     admin.auth.admin.getUserById(userId).catch(() => ({ data: { user: null } })),
   ]);
   // 환영 댓글: 가입 2주 안인 교우의 글에 단 댓글 (본인 글 빼고)

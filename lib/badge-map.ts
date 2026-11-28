@@ -1,5 +1,6 @@
 'use client';
 
+import { fetchAllRows } from '@/lib/fetch-all';
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { badgeOf, badgeRank } from '@/lib/badges';
@@ -19,7 +20,8 @@ export async function loadBadgeMap(force = false) {
   if (loading) return loading;
   loading = (async () => {
     try {
-      const { data, error } = await supabase.from('member_badges').select('user_id, badge_key').limit(2000);
+      // 1000줄 넘게 있으면 나눠서 끝까지 (예전엔 1000줄에서 잘려 일부 교우 뱃지가 이름 옆에서 사라졌음)
+      const { data, error } = await fetchAllRows<{ user_id: string; badge_key: string }>((a, b) => supabase.from('member_badges').select('user_id, badge_key').order('id').range(a, b));
       if (error || !data) return;
       const rows = (data as { user_id: string; badge_key: string }[]).filter(r => badgeOf(r.badge_key));
       const ids = Array.from(new Set(rows.map(r => r.user_id)));
@@ -27,12 +29,17 @@ export async function loadBadgeMap(force = false) {
       const featured: Record<string, string> = {};
       if (ids.length > 0) {
         // 대표 뱃지(featured_badge, featured-badge.sql) — 칸이 없으면 빼고 다시
-        let res = await supabase.from('profiles').select('id, hide_badges, featured_badge').in('id', ids);
-        if (res.error) res = await supabase.from('profiles').select('id, hide_badges').in('id', ids) as typeof res;
-        ((res.data || []) as { id: string; hide_badges?: boolean; featured_badge?: string | null }[]).forEach(p => {
-          if (p.hide_badges) hidden.add(p.id);
-          if (p.featured_badge) featured[p.id] = p.featured_badge;
-        });
+        // 한 번에 너무 많은 id 를 보내면 주소가 길어져 실패하므로 150명씩. 실패하면 숨김 여부를 모르니 아무 뱃지도 보이지 않게 (숨긴 교우 뱃지가 새지 않게)
+        for (let i = 0; i < ids.length; i += 150) {
+          const part = ids.slice(i, i + 150);
+          let res = await supabase.from('profiles').select('id, hide_badges, featured_badge').in('id', part);
+          if (res.error) res = await supabase.from('profiles').select('id, hide_badges').in('id', part) as typeof res;
+          if (res.error) return;
+          ((res.data || []) as { id: string; hide_badges?: boolean; featured_badge?: string | null }[]).forEach(p => {
+            if (p.hide_badges) hidden.add(p.id);
+            if (p.featured_badge) featured[p.id] = p.featured_badge;
+          });
+        }
       }
       const next: BadgeMap = {};
       // 이름 옆에는 1등 뱃지·기념 뱃지를 먼저, 달성 도장(permanent)은 뒤에 (많아질 수 있으므로 +N 으로)
