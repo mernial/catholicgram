@@ -105,6 +105,7 @@ export async function POST(request: Request) {
   // 댓글 답글: 글쓴이 외에 답글 받은 사람에게도 따로 보낸다
   // 댓글·글은 여러 사람에게(글쓴이, 답글 받은 사람, @태그된 사람) 보낼 수 있다
   const list: { recipientId: string; payload: Payload }[] = [];
+  let postAudience: Set<string> | null = null; // 댓글 알림: 글 공개 범위로 알림을 받을 수 있는 교우 (null = 누구나)
   // 글·댓글에서 @태그된 회원 (이미 알림 받는 사람·본인 제외)
   const mentionedIds = async (text: string | null | undefined, skip: Set<string>) => {
     const handles = extractMentions(text);
@@ -330,7 +331,24 @@ export async function POST(request: Request) {
     if (!comment || comment.user_id !== user.id) return Response.json({ error: 'forbidden' }, { status: 403 });
     if (Date.now() - new Date(comment.created_at).getTime() > MAX_AGE_MS) return Response.json({ skipped: 'too old' });
     const { data: post } = await admin.from('posts').select('user_id').eq('id', comment.post_id).single();
-    const replyTo = comment.reply_to_user_id as string | null | undefined;
+    let replyTo = comment.reply_to_user_id as string | null | undefined;
+    // 답글 대상은 앱이 적어 보내므로 그 글의 글쓴이나 그 글에 댓글을 단 교우일 때만 믿는다 (아무에게나 알림을 보내지 못하게, 2026-11-28 점검)
+    if (replyTo && replyTo !== post?.user_id) {
+      const { data: hasComment } = await admin.from('comments').select('id').eq('post_id', comment.post_id).eq('user_id', replyTo).limit(1).maybeSingle();
+      if (!hasComment) replyTo = null;
+    }
+    // 공개 범위: 나만 보기 글은 글쓴이만, 팔로워만 글은 글쓴이·그 팔로워만 알림을 받는다 (댓글 내용이 글을 못 보는 교우에게 새지 않게)
+    const { data: visRow2, error: visErr2 } = await admin.from('posts').select('visibility').eq('id', comment.post_id).maybeSingle();
+    const cvis = visErr2 ? 'public' : ((visRow2 as { visibility?: string } | null)?.visibility || 'public');
+    if (cvis !== 'public' && post) {
+      const owner = post.user_id as string;
+      let allowed = new Set<string>([owner]);
+      if (cvis === 'followers') {
+        const { data: fl } = await admin.from('follows').select('follower_id').eq('following_id', owner).eq('status', 'accepted').limit(5000);
+        allowed = new Set([owner, ...(fl || []).map(x => x.follower_id as string)]);
+      }
+      postAudience = allowed;
+    }
     const body = `${comment.author_name}님: ${truncate(postPlainText(comment.content))}`;
     const url = `/?post=${comment.post_id}&comment=${comment.id}`; // 그 글의 댓글 창을 열고 이 댓글로
     const notified = new Set<string>([user.id]);
@@ -499,6 +517,25 @@ export async function POST(request: Request) {
     };
   }
 
+  // 차단: 서로 차단한 교우에게는 보내지 않고, 글 공개 범위로 받을 수 있는 교우만 (댓글) — 2026-11-28 점검
+  if (postAudience) { const aud = postAudience; for (let k = list.length - 1; k >= 0; k--) if (!aud.has(list[k].recipientId)) list.splice(k, 1); }
+  if (postAudience && list.length === 0) return Response.json({ skipped: 'not visible' });
+  if (['comment', 'post', 'story', 'anon_reply', 'follow'].includes(type) && list.length > 0) {
+    const ids = Array.from(new Set(list.map(t => t.recipientId)));
+    const [{ data: b1 }, { data: b2 }] = await Promise.all([
+      admin.from('blocks').select('blocker_id').in('blocker_id', ids).eq('blocked_id', user.id),
+      admin.from('blocks').select('blocked_id').eq('blocker_id', user.id).in('blocked_id', ids),
+    ]);
+    const blocked = new Set([...(b1 || []).map(r => r.blocker_id as string), ...(b2 || []).map(r => r.blocked_id as string)]);
+    for (let k = list.length - 1; k >= 0; k--) if (blocked.has(list[k].recipientId)) list.splice(k, 1);
+    if (list.length === 0) return Response.json({ skipped: 'blocked' });
+  }
+  // (글쓴이 확인을 마친 뒤에) 같은 글·메시지로 알림을 여러 번 보내지 못하게 (같은 요청을 되풀이해 교우들 휴대폰을 계속 울리는 것 막기, 2026-11-28 점검)
+  // supabase/push-sends.sql 의 표에 (종류, id) 를 먼저 적고, 이미 있으면 보내지 않음. 표가 없으면(SQL 전) 예전처럼 보냄
+  if (['comment', 'post', 'story', 'anon_reply', 'message', 'group_message', 'lounge_mention', 'letter', 'feedback', 'report'].includes(type)) {
+    const { error: claimErr } = await admin.from('push_sends').insert({ kind: type, ref_id: String(id).slice(0, 100) });
+    if (claimErr && claimErr.code === '23505') return Response.json({ skipped: 'already sent' });
+  }
   let targets = list.length > 0 ? list : [{ recipientId: recipientId!, payload: payload! }];
   if (presenceRoom) {
     const roomOf = presenceRoom;

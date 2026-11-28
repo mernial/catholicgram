@@ -3535,7 +3535,14 @@ export default function Home() {
     );
     // supabase/push-devices.sql 실행 전이면 칸이 없으니 예전처럼
     if (error && (error.code === 'PGRST204' || error.code === '42703')) ({ error } = await supabase.from('push_subscriptions').upsert(base, { onConflict: 'endpoint' }));
-    return !error;
+    // 이 기기 구독이 다른 계정 것으로 남아 있으면(로그아웃 없이 계정을 바꿈) 권한 때문에 고쳐 쓰지 못함 → 서버가 지금 계정으로 옮김 (app/api/push/claim)
+    if (error) {
+      const { data: { session } } = await supabase.auth.getSession();
+      const res = session ? await fetch('/api/push/claim', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+        body: JSON.stringify({ endpoint: base.endpoint, p256dh: base.p256dh, auth: base.auth, device: device ? device + (playHereRecently() ? PLAY_MARK : '') : null }) }).catch(() => null) : null;
+      return !!res?.ok;
+    }
+    return true;
   };
 
   const checkPushStatus = async (userId: string) => {
