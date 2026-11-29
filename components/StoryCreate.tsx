@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { shrinkAll } from '@/lib/shrink-photo';
 import Collage from '@/components/Collage';
 import Icon from '@/components/Icon';
 import StoryCamera from '@/components/StoryCamera';
@@ -159,7 +160,7 @@ export default function StoryCreate({ onClose, onFile, onPickMusic, paused = fal
       <input ref={collageRef} type="file" accept="image/*" multiple className="hidden" onChange={e => {
         const fs = Array.from(e.target.files || []); e.target.value = ''; setPicking(false);
         if (fs.length === 1) onFile(fs[0]);
-        else if (fs.length > 1) setCollageFiles(fs);
+        else if (fs.length > 1) shrinkAll(fs).then(setCollageFiles); // 원본 여러 장은 메모리가 모자라 콜라주 칸이 비었음 (lib/shrink-photo)
       }} />
       {collageFiles && <Collage files={collageFiles} onCancel={() => setCollageFiles(null)} onDone={f => { setCollageFiles(null); onFile(f); }} />}
       {textMode && <TextStory music={textMode.music} onPickMusic={() => pickMusic()} onCancel={() => setTextMode(null)} onDone={f => { const m = textMode.music; setTextMode(null); onFile(f, m); }} />}
