@@ -79,6 +79,6 @@ export async function fcmCheck(): Promise<{ configured: boolean; project?: strin
   }).catch(() => null);
   const j = res ? await res.json().catch(() => ({})) as { error?: { status?: string } } : {};
   // 400 INVALID_ARGUMENT(토큰이 틀림) = 보낼 권한은 있음 · 403 = 권한 없음(FCM API 꺼짐 등) · 401 = 로그인 문제
-  const send = !res ? 'network' : res.ok ? 'ok' : res.status === 400 ? 'ok (가짜 토큰이라 거절 — 정상)' : `${res.status} ${j.error?.status || ''}`.trim();
+  const send = !res ? 'network' : res.ok ? 'ok' : res.status === 400 || res.status === 404 ? 'ok (가짜 토큰이라 거절 — 정상)' : `${res.status} ${j.error?.status || ''}`.trim();
   return { configured: true, project: sa.project_id, auth: 'ok', send };
 }
