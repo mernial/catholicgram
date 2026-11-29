@@ -1,22 +1,21 @@
 'use client';
 
+import dynamic from 'next/dynamic';
+
 import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, Fragment } from 'react';
 import { supabase } from '@/lib/supabase';
 import imageCompression from 'browser-image-compression';
 import { User } from '@supabase/supabase-js';
 import Cropper from 'react-easy-crop';
 import { frameRatio, photoFit, naturalRatio } from '@/lib/photo-frame';
-import AnonBoard from '@/components/AnonBoard';
 import RoleBadge, { BADGES } from '@/components/RoleBadge';
 import { roleOf } from '@/components/BadgeIcon';
 import { BadgeShelf, BadgeRow, BadgeGrantSheet, NameBadges, BadgeListDialog } from '@/components/MemberBadges';
 import SortableTiles from '@/components/SortableTiles';
+import { prepPhotos, shrinkAll } from '@/lib/shrink-photo';
 import { lunarSupported, nextSolarOfLunar } from '@/lib/lunar';
-import BadgeCollection from '@/components/BadgeCollection';
 import Lounge, { loungeSeenKey } from '@/components/Lounge';
 import { ALERT_SYNC_EVENT, queueAlertSync, syncAlertState } from '@/lib/alert-sync';
-import GroupChat from '@/components/GroupChat';
-import NewChat from '@/components/NewChat';
 import MessageMenu, { REACTION_EMOJIS, MORE_EMOJIS, SwipeHint, anchorOf, type MenuAnchor } from '@/components/MessageMenu';
 import { useChatMedia, ChatMediaView, QuoteThumb, quoteLabel } from '@/components/ChatMedia';
 import { renderCapture, visibleIds, CaptureChoice, CaptureBar, CapturePreview, type CaptureItem } from '@/components/ChatCapture';
@@ -50,25 +49,15 @@ import { ALERT_SOUND_EVENT, getAlertSoundChoice, osAlert, playAlertSound, unlock
 import { getSpaceMusicAuto, setSpaceMusicAuto } from '@/lib/space-music';
 import { ADMIN_EMAILS } from '@/lib/admin';
 import { signOutAndClear } from '@/lib/account';
-import FeedbackModal from '@/components/FeedbackModal';
 import { afterTyping, hasUnsentText, same } from '@/lib/typing-guard';
 import ReportDialog, { ReportTarget } from '@/components/ReportDialog';
-import SettingsModal from '@/components/SettingsModal';
-import AdminMembers from '@/components/AdminMembers';
 import MusicPicker, { type SelectedMusic, type MusicSegmentTarget } from '@/components/MusicPicker';
-import BgmAdmin from '@/components/BgmAdmin';
-import MusicLibrary from '@/components/MusicLibrary';
 import Switch from '@/components/Switch';
 import ChatGallery, { galleryItems } from '@/components/ChatGallery';
 import { clearChatMutes, dmRoom as dmMuteRoom, groupRoom, isRoomMuted as isRoomMutedNow, loadChatMutes, MUTE_SETUP_ADMIN, MUTE_SETUP_HINT, setRoomMuted, useChatMutes } from '@/lib/chat-mutes';
-import ProfileMusicPicker from '@/components/ProfileMusicPicker';
-import MusicGift from '@/components/MusicGift';
-import MemberMusicGift from '@/components/MemberMusicGift';
 import PostPhotos from '@/components/PostPhotos';
 import PhotoZoom from '@/components/PhotoZoom';
 import { mediaMenuActions } from '@/lib/save-media';
-import InstallGuide from '@/components/InstallGuide';
-import StickerGift from '@/components/StickerGift';
 import YouTubePlayer from '@/components/YouTubePlayer';
 import PostVideo, { VideoViewer } from '@/components/PostVideo';
 import ReelVideo from '@/components/ReelVideo';
@@ -81,27 +70,16 @@ import { type BgmTrack, BUILTIN_BGM, RETIRED_BGM, parsePostMusic, encodeBgm, uni
 import { CC_BGM } from '@/lib/music-cc';
 import { PHOTO_OPTIONS, uploadMedia, uploadPhoto, PHOTO_ONLY_TEXT, VIDEO_ONLY_TEXT, isMediaOnlyText, isVideoUrl } from '@/lib/upload';
 import SponsorBanner from '@/components/SponsorBanner';
-import SponsorAdmin from '@/components/SponsorAdmin';
 import { FEED_BANNER_EVERY, type SponsorBannerData } from '@/lib/sponsor';
 import FeastDayPicker from '@/components/FeastDayPicker';
 import Icon, { IconBadge, type IconName } from '@/components/Icon';
 import ClampText from '@/components/ClampText';
-import AdminStats from '@/components/AdminStats';
-import AdminUsage from '@/components/AdminUsage';
-import TesterSignup from '@/components/TesterSignup';
-import AdminTesters from '@/components/AdminTesters';
 import { PLAY_IN_TESTING, TesterStatus, isAndroidDevice } from '@/lib/android-test';
 import { AppKindCard, AppKindPill, type AppMark } from '@/components/AppKindNotice';
-import DeletedMessages from '@/components/DeletedMessages';
-import MediaStorage from '@/components/MediaStorage';
 import LoadMore from '@/components/LoadMore';
-import LettersModal from '@/components/LettersModal';
 import PhotoStrip from '@/components/PhotoStrip';
-import MyComments from '@/components/MyComments';
 import PostList from '@/components/PostList';
 import SwipeRow from '@/components/SwipeRow';
-import PhotoEditor from '@/components/PhotoEditor';
-import Collage from '@/components/Collage';
 import { startVisitTracking } from '@/lib/visit';
 import { birthdayFromMeta, CHEER_ICON, CHEER_WORD, cheerKindOf, cheerMessage, cheerWordOfMany, formatFeastDay, isTodayMonthDay, isValidFeastDay, selfCheer, todayFeastKeys, todayKst, type CheerKind } from '@/lib/feast';
 import CelebrateAvatar, { CelebrateBand } from '@/components/CelebrateAvatar';
@@ -134,6 +112,34 @@ import { TesterAttendancePopup } from '@/components/TesterAttendance';
 import { ATTEND_DAYS, attendDayNo, attendDates, attendSeenKey, kstToday } from '@/lib/tester-attendance';
 import { LetterReplyPopup, letterReplyKey, type LetterReply } from '@/components/LetterReplyPopup';
 import { charCount, clipText, showHeart } from '@/lib/clip-text';
+
+// 가끔 여는 화면(관리자·설정·사연함·건의함·사진 꾸미기·콜라주·단체방 등)은 열 때 받아 온다 — 앱을 열 때 받는 첫 파일이 1.2MB 라
+// 휴대폰에서 첫 글이 늦게 떴음 (운영자 2026-11-29 '앱을 켜면 사진·게시글 로딩이 느리다')
+const GroupChat = dynamic(() => import('@/components/GroupChat'), { ssr: false });
+const SettingsModal = dynamic(() => import('@/components/SettingsModal'), { ssr: false });
+const BgmAdmin = dynamic(() => import('@/components/BgmAdmin'), { ssr: false });
+const PhotoEditor = dynamic(() => import('@/components/PhotoEditor'), { ssr: false });
+const FeedbackModal = dynamic(() => import('@/components/FeedbackModal'), { ssr: false });
+const LettersModal = dynamic(() => import('@/components/LettersModal'), { ssr: false });
+const AdminTesters = dynamic(() => import('@/components/AdminTesters'), { ssr: false });
+const BadgeCollection = dynamic(() => import('@/components/BadgeCollection'), { ssr: false });
+const Collage = dynamic(() => import('@/components/Collage'), { ssr: false });
+const AnonBoard = dynamic(() => import('@/components/AnonBoard'), { ssr: false });
+const AdminMembers = dynamic(() => import('@/components/AdminMembers'), { ssr: false });
+const TesterSignup = dynamic(() => import('@/components/TesterSignup'), { ssr: false });
+const SponsorAdmin = dynamic(() => import('@/components/SponsorAdmin'), { ssr: false });
+const NewChat = dynamic(() => import('@/components/NewChat'), { ssr: false });
+const AdminUsage = dynamic(() => import('@/components/AdminUsage'), { ssr: false });
+const AdminStats = dynamic(() => import('@/components/AdminStats'), { ssr: false });
+const InstallGuide = dynamic(() => import('@/components/InstallGuide'), { ssr: false });
+const MusicGift = dynamic(() => import('@/components/MusicGift'), { ssr: false });
+const MusicLibrary = dynamic(() => import('@/components/MusicLibrary'), { ssr: false });
+const MemberMusicGift = dynamic(() => import('@/components/MemberMusicGift'), { ssr: false });
+const MediaStorage = dynamic(() => import('@/components/MediaStorage'), { ssr: false });
+const ProfileMusicPicker = dynamic(() => import('@/components/ProfileMusicPicker'), { ssr: false });
+const StickerGift = dynamic(() => import('@/components/StickerGift'), { ssr: false });
+const MyComments = dynamic(() => import('@/components/MyComments'), { ssr: false });
+const DeletedMessages = dynamic(() => import('@/components/DeletedMessages'), { ssr: false });
 
 // Safari에서 '모든 쿠키 차단'이나 일부 개인정보 보호 설정이 켜져 있으면
 // localStorage 접근 자체가 오류를 내서 화면 전체가 멈출 수 있으므로 안전하게 감싼다.
@@ -598,7 +604,7 @@ export default function Home() {
   const [composerStep, setComposerStep] = useState<'pick' | 'write'>('pick'); // 인스타그램처럼: 사진 고르기 → 문구 쓰기
   const [composerMulti, setComposerMulti] = useState(false); // 여러 장 선택
   // 새 게시물 1단계 아래 사진 칸: 사진첩에서 한꺼번에 고른 사진들(미리보기). 이 중에서 눌러 올릴 사진을 고른다
-  const [tray, setTray] = useState<{ file: File; url: string }[]>([]);
+  const [tray, setTray] = useState<{ file: File; url: string; thumb?: string }[]>([]); // thumb: 사진 칸의 작은 그림 (lib/shrink-photo)
   // 새 게시물 화면 아래 '스토리' (루비로사 2026-11-03: 스토리 사진 고르기를 그냥 닫으면 새 게시물 화면이 아니라 홈으로 나갔음 — '영상'은 새 게시물 화면으로 돌아옴)
   // → 사진 고르기는 새 게시물 화면이 열어 두고(고르지 않고 닫으면 그대로), 고른 사진만 스토리 줄(components/Stories)의 '새 스토리' 미리보기로 넘김.
   //   미리보기는 새 게시물 화면 위에 뜨고, 취소하면 새 게시물 화면 그대로, 스토리를 올리면 그때 새 게시물 화면을 닫음
@@ -1359,7 +1365,7 @@ export default function Home() {
     composerOpenRef.current = false;
     setShowComposer(false);
     setContent(''); setSelectedFiles([]); setPreviewUrls([]); setShowCollage(false); setComposerMusic(null); clearVideo(); setComposerStickers([]); setComposerStickerOpen(false);
-    tray.forEach(t => URL.revokeObjectURL(t.url)); setTray([]);
+    tray.forEach(t => { URL.revokeObjectURL(t.url); if (t.thumb && t.thumb !== t.url) URL.revokeObjectURL(t.thumb); }); setTray([]);
     setComposerStep('pick'); setComposerMulti(false); setComposerPhotoIdx(0);
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
@@ -2362,7 +2368,7 @@ export default function Home() {
       // 글에서 @태그한 사람에게 휴대폰 알림
       if (created?.[0]?.id && extractMentions(content).length > 0) sendPush('post', created[0].id);
       setContent(''); setSelectedFiles([]); setPreviewUrls([]); setShowCollage(false); setComposerMusic(null); clearVideo(); setComposerStickers([]); setComposerStickerOpen(false);
-      tray.forEach(t => URL.revokeObjectURL(t.url)); setTray([]);
+      tray.forEach(t => { URL.revokeObjectURL(t.url); if (t.thumb && t.thumb !== t.url) URL.revokeObjectURL(t.thumb); }); setTray([]);
       if (fileInputRef.current) fileInputRef.current.value = '';
       setShowComposer(false);
       composerOpenRef.current = false;
@@ -2792,8 +2798,10 @@ export default function Home() {
     // 새 게시물 1단계: 고른 사진은 모두 아래 사진 칸에 미리보기로 모은다
     //  - 한 장만 골랐으면 그 사진을 고른 상태로
     //  - 사진첩에서 여러 장을 한꺼번에 골랐으면 '여러 장 선택'으로 저절로 바꾸고, 고른 사진을 모두(최대 장수까지) 게시물에
+    // 원본을 그대로 쓰면 메모리가 모자라 콜라주 칸이 비고 '효과'에서 사진이 까맣게 사라졌음 → 고르는 순간 알맞게 줄인 사본으로 (lib/shrink-photo, 2026-11-29)
+    if (picked.length > 1) showToast('사진을 준비하는 중이에요…', 1500);
     if (showComposer && composerStep === 'pick') {
-      const items = picked.slice(0, 60).map(f => ({ file: f, url: URL.createObjectURL(f) }));
+      const items = await prepPhotos(picked.slice(0, 60));
       setTray(prev => [...items, ...prev].slice(0, 80));
       if (!composerMulti && items.length === 1) {
         setSelectedFiles([items[0].file]); setPreviewUrls([items[0].url]); setComposerPhotoIdx(0);
@@ -2817,7 +2825,7 @@ export default function Home() {
     }
     const room = MAX_PHOTOS - selectedFiles.length;
     if (picked.length > room) alert(`사진은 한 번에 ${MAX_PHOTOS}장까지 올릴 수 있어요.`);
-    const added = picked.slice(0, Math.max(0, room));
+    const added = await shrinkAll(picked.slice(0, Math.max(0, room)));
     setSelectedFiles(prev => [...prev, ...added]);
     setPreviewUrls(prev => [...prev, ...added.map(f => URL.createObjectURL(f))]);
   };
@@ -5428,7 +5436,7 @@ export default function Home() {
                       const focused = pos >= 0 && pos === shownIdx;
                       return (
                         <button key={item.url} type="button" onClick={() => pickFromTray(item)} className="relative aspect-square" aria-label={pos >= 0 ? `고른 사진 ${pos + 1}` : '사진 고르기'} aria-pressed={pos >= 0}>
-                          <img src={item.url} alt="" className="w-full h-full object-cover" />
+                          <img src={item.thumb || item.url} alt="" className="w-full h-full object-cover" />
                           {focused && <span className="pointer-events-none absolute inset-0 bg-white/35" />}
                           {composerMulti
                             ? <span className={`pointer-events-none absolute top-1.5 right-1.5 w-6 h-6 rounded-full border-2 border-white text-white text-[0.75rem] font-bold flex items-center justify-center ${pos >= 0 ? 'bg-[#4a9dff]' : 'bg-black/25'}`}>{pos >= 0 ? pos + 1 : ''}</span>
