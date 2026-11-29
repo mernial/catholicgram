@@ -27,7 +27,7 @@ import { useFlipList } from '@/lib/use-flip-list';
 import { closePanelOnInputFocus, leaveInputForPanel, useEnterSend, useTypeToInput } from '@/lib/use-enter-send';
 import { askConfirm, showAlert } from '@/components/ConfirmDialog';
 import { notePush, lastPushState, permissionWord, everPushOn, lastPushLossAt, LOST_WHY } from '@/lib/push-log';
-import { pushDeviceKey, notePlayHere, playHereRecently, PLAY_MARK, PAUSE_FOREVER } from '@/lib/push-devices';
+import { pushDeviceKey, notePlayHere, playHereRecently, PLAY_MARK, PAUSE_FOREVER, APP_MARK } from '@/lib/push-devices';
 import PostStickerSheet from '@/components/PostStickerSheet';
 import PushPauseSheet, { pauseLabel, vibrateSteps, type PauseChoice } from '@/components/PushPauseSheet';
 import StickerPanel, { PostStickers, StickerAbove, StickerButton, StickerImage, StickerWithText, useCloseStickersOnTap, useStickerPicker } from '@/components/StickerPanel';
@@ -122,7 +122,8 @@ import { TermsCheck, TermsConsentDialog, TermsLinks } from '@/components/TermsCo
 import { needsTermsConsent, saveTermsAccepted } from '@/lib/terms-consent';
 import { setBackLayerHost, hasBackLayer, popBackLayer, useBackLayer } from '@/lib/back-layers';
 import { useSelectScope } from '@/lib/select-scope';
-import { exposeNativeHooks, isNativeApp, nativeLogin, nativeShare } from '@/lib/native-app';
+import { callNative, exposeNativeHooks, isNativeApp, nativeLogin, nativeShare, onNative } from '@/lib/native-app';
+import { FCM_PREFIX } from '@/lib/fcm-shared';
 import { syncNativeBars } from '@/lib/theme';
 import { renderPostTextCard } from '@/lib/post-text-card';
 import { pendingNotes, hiddenNotesKey } from '@/lib/update-notes';
@@ -3551,7 +3552,39 @@ export default function Home() {
     return true;
   };
 
+  // 안드로이드 앱(하이브리드, android-app/): 웹 알림(PushManager) 대신 앱의 Firebase 알림 주소를 같은 표에 'fcm:<토큰>' 으로 적는다 (lib/fcm, 2026-11-29)
+  const nativeTokenRef = useRef<string | null>(null);
+  const saveNativeToken = async (token: string, userId: string) => {
+    nativeTokenRef.current = token;
+    const device = await pushDeviceKey();
+    const row = { user_id: userId, endpoint: `${FCM_PREFIX}${token}`, p256dh: 'fcm', auth: 'fcm', device: `${device || 'Android'}${APP_MARK}`, last_seen: new Date().toISOString() };
+    const { error } = await supabase.from('push_subscriptions').upsert(row, { onConflict: 'endpoint' });
+    if (!error) return true;
+    // 이 휴대폰 주소가 다른 계정 것으로 남아 있으면 서버가 옮김 (app/api/push/claim)
+    const { data: { session } } = await supabase.auth.getSession();
+    const res = session ? await fetch('/api/push/claim', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+      body: JSON.stringify({ endpoint: row.endpoint, p256dh: row.p256dh, auth: row.auth, device: row.device }) }).catch(() => null) : null;
+    return !!res?.ok;
+  };
+  type NativePush = { notifications?: string; token?: string | null; push?: boolean };
+  const applyNativePush = async (r: NativePush | null, userId: string, how: string) => {
+    if (!r || r.push === false) { setPushStatus('unsupported'); return false; }
+    if (r.notifications === 'denied') { notePush(userId, 'denied', `앱 알림이 휴대폰에서 꺼져 있음${how}`); setPushStatus('denied'); return false; }
+    if (r.notifications !== 'granted' || !r.token) { setPushStatus('off'); return false; }
+    if (!(await saveNativeToken(r.token, userId))) { setPushStatus('off'); return false; }
+    notePush(userId, 'on', `앱 알림 켜짐${how}`);
+    await readPushPause(`${FCM_PREFIX}${r.token}`);
+    setPushStatus('on');
+    return true;
+  };
+  const checkNativePush = async (userId: string) => {
+    const r = await callNative<NativePush>('push', { action: 'status' }, 15_000).catch(() => null);
+    // 아직 한 번도 묻지 않았으면 조용히 물어봄 (앱을 처음 열 때 — 안드로이드 13 이상은 허용 창이 뜸)
+    if (r && r.notifications === 'default' && storageGet(`pushOff:${userId}`) !== '1') return applyNativePush(await callNative<NativePush>('push', { action: 'enable' }, 120_000).catch(() => null), userId, ' (처음 허용)');
+    return applyNativePush(r, userId, '');
+  };
   const checkPushStatus = async (userId: string) => {
+    if (isNativeApp()) { await checkNativePush(userId); return; }
     const nav = navigator as Navigator & { standalone?: boolean };
     const standalone = window.matchMedia('(display-mode: standalone)').matches || nav.standalone === true;
     const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -3631,10 +3664,15 @@ export default function Home() {
     setPushPausedUntil(until && Date.parse(until) > Date.now() ? until : null);
   };
   const savePushPause = async (until: string | null) => {
-    const reg = await navigator.serviceWorker.getRegistration('/sw.js').catch(() => undefined);
-    const sub = reg ? await reg.pushManager.getSubscription().catch(() => null) : null;
-    if (!sub || !user) return false;
-    const { error } = await supabase.from('push_subscriptions').update({ paused_until: until }).eq('endpoint', sub.endpoint);
+    let endpoint: string | null = null;
+    if (isNativeApp()) endpoint = nativeTokenRef.current ? `${FCM_PREFIX}${nativeTokenRef.current}` : null;
+    else {
+      const reg = await navigator.serviceWorker.getRegistration('/sw.js').catch(() => undefined);
+      const sub = reg ? await reg.pushManager.getSubscription().catch(() => null) : null;
+      endpoint = sub?.endpoint || null;
+    }
+    if (!endpoint || !user) return false;
+    const { error } = await supabase.from('push_subscriptions').update({ paused_until: until }).eq('endpoint', endpoint);
     if (error) return false;
     setPushPausedUntil(until);
     notePush(user.id, until ? 'off' : 'on', until ? `앱에서 끔 (${pauseLabel(until)}) · 알림 받기는 그대로` : '앱에서 다시 켬', true);
@@ -3679,6 +3717,16 @@ export default function Home() {
   // auto: 저절로 풀린 허용을 첫 터치에 다시 받는 때 (armAutoRegrant)
   const enablePush = async (silent = false, auto = false) => {
     if (!user) return false;
+    if (isNativeApp()) {
+      setPushBusy(true);
+      try {
+        const r = await callNative<NativePush>('push', { action: 'enable' }, 120_000).catch(() => null);
+        if (r?.notifications === 'denied' && !silent) callNative('push', { action: 'settings' }).catch(() => {}); // 막혀 있으면 휴대폰의 이 앱 알림 설정 화면으로
+        const ok = await applyNativePush(r, user.id, silent ? '' : ' (직접 켬)');
+        if (ok) storageRemove(`pushOff:${user.id}`);
+        return ok;
+      } finally { setPushBusy(false); }
+    }
     setPushBusy(true);
     try {
       // 허용을 물을 때 걸린 시간으로 '허용 창이 떴는지'를 앎: 0.4초 안에 허용이 오면 창 없이 바로 허용된 것(사람은 창을 보고 그렇게 빨리 못 누름).
@@ -4044,6 +4092,13 @@ export default function Home() {
   }, [deepLink, user]);
 
   // 내 글에 달린 댓글 알림: 로그인 중에는 30초마다, 앱으로 돌아왔을 때 다시 확인
+  // 안드로이드 앱이 화면에 떠 있을 때 온 알림(앱이 휴대폰 알림 대신 웹으로 넘김) → 앱 안 배너·소리, 알림 주소가 바뀌면 다시 적음
+  useEffect(() => {
+    if (!user || !isNativeApp()) return;
+    const offPush = onNative('push', d => pushAlertRef.current(String(d.url || '/'), String(d.title || ''), String(d.body || '')));
+    const offToken = onNative('push-token', d => { if (d.token && storageGet(`pushOff:${user.id}`) !== '1') saveNativeToken(String(d.token), user.id); });
+    return () => { offPush(); offToken(); };
+  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!user) return;
     refreshAlerts(user.id, true);

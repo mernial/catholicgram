@@ -1,5 +1,5 @@
 import webpush from 'web-push';
-import { PUSH_OPTIONS } from '@/lib/push-devices';
+import { deliverPush } from '@/lib/push-deliver';
 import { createClient } from '@supabase/supabase-js';
 import { VAPID_PUBLIC_KEY } from '@/lib/push';
 import { ADMIN_EMAILS } from '@/lib/admin';
@@ -50,7 +50,7 @@ export async function POST(request: Request) {
     if (!rows || rows.length === 0) break;
     const targets = onePerDevice(rows as PushSub[]).filter(s => s.user_id !== user.id); // 같은 기기에는 한 번만
     const results = await Promise.allSettled(targets.map(sub =>
-      webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, payload, PUSH_OPTIONS)
+      deliverPush(sub, payload)
     ));
     results.forEach((r, i) => {
       if (r.status === 'fulfilled') sent++;

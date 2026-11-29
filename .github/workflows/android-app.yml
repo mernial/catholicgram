@@ -1,7 +1,7 @@
 # 가톨릭그램 하이브리드 안드로이드 앱(android-app/) 시험 빌드 — claude/** 가지에 android-app 을 고쳐 올리면 돎.
 # 클라우드 작업 세션은 구글 안드로이드 저장소가 막혀 있어 여기서 빌드한다.
 # 결과: '가톨릭그램 시험'(패키지 com.catholicgram.android.dev) APK — Play 스토어 앱과 나란히 설치해 시험할 수 있음.
-# 서명 키·Firebase 설정은 여기 없음 (정식 .aab 는 운영자 Mac 에서 만듦)
+# 서명 키는 여기 없음 (정식 .aab 는 운영자 Mac 에서 만듦). Firebase 설정은 GitHub 비밀 GOOGLE_SERVICES_JSON
 name: android-app
 on:
   push:
@@ -20,6 +20,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      # Firebase 알림 설정 파일: 저장소 Settings → Secrets → Actions 의 GOOGLE_SERVICES_JSON (운영자가 넣음). 없으면 알림 없이 빌드
+      - name: Firebase 설정 파일
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then printf '%s' "$GOOGLE_SERVICES_JSON" > android-app/app/google-services.json; echo '알림(Firebase) 켬'; else echo '알림 설정 없음 — 알림 없이 빌드'; fi
       - name: 시험판 APK 만들기
         working-directory: android-app
         run: |

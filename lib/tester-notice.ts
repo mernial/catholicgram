@@ -1,5 +1,5 @@
 import webpush from 'web-push';
-import { PUSH_OPTIONS } from '@/lib/push-devices';
+import { deliverPush } from '@/lib/push-deliver';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { VAPID_PUBLIC_KEY } from '@/lib/push';
 import { onePerDevice, type PushSub } from '@/lib/push-devices';
@@ -39,7 +39,7 @@ export async function sendScheduledTesterNotice(admin: SupabaseClient, vapidPriv
   });
   webpush.setVapidDetails('mailto:yunho-jo@casuwon.or.kr', VAPID_PUBLIC_KEY, vapidPrivateKey);
   const results = await Promise.allSettled(subscriptions.map(sub =>
-    webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, payload, PUSH_OPTIONS)
+    deliverPush(sub, payload)
   ));
 
   // 만료되었거나 해지된 구독은 정리
