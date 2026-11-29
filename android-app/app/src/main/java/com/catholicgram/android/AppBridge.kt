@@ -39,7 +39,7 @@ import java.util.concurrent.Executors
  * 앱 → 웹: 같은 id 로 답 { id, ok, data | error } (CatholicgramApp.onmessage),
  *          앱이 먼저 알리는 일은 window 의 'cg-native' 이벤트 { type, ... }
  *
- * cmd: info · share · save · openExternal · login · bars · push · clearNotifications
+ * cmd: info · share · save · openExternal · login · bars · push · sound · clearNotifications
  */
 class AppBridge(private val activity: MainActivity) {
     private val io = Executors.newFixedThreadPool(2)
@@ -80,6 +80,10 @@ class AppBridge(private val activity: MainActivity) {
                 "share" -> share(msg, reply, id)
                 "save" -> save(msg, reply, id)
                 "push" -> push(msg.optString("action"), reply, id)
+                "sound" -> {
+                    Notifications.setSound(activity, msg.optString("key"))
+                    ok(reply, id)
+                }
                 "clearNotifications" -> {
                     Notifications.clear(activity, msg.optString("tag").ifEmpty { null })
                     ok(reply, id)

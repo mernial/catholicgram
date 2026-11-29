@@ -46,7 +46,7 @@ import { extractMentions, mentionsHandle } from '@/lib/mentions';
 import { popularHashtags } from '@/lib/hashtags';
 import { recordInterest } from '@/lib/interests';
 import { VAPID_PUBLIC_KEY, urlBase64ToUint8Array } from '@/lib/push';
-import { ALERT_SOUND_EVENT, osAlert, playAlertSound, unlockAlertSound } from '@/lib/alert-sound';
+import { ALERT_SOUND_EVENT, getAlertSoundChoice, osAlert, playAlertSound, unlockAlertSound } from '@/lib/alert-sound';
 import { getSpaceMusicAuto, setSpaceMusicAuto } from '@/lib/space-music';
 import { ADMIN_EMAILS } from '@/lib/admin';
 import { signOutAndClear } from '@/lib/account';
@@ -3125,6 +3125,14 @@ export default function Home() {
     const sync = () => setAlertSoundOn(storageGet('alertSound') !== 'off');
     window.addEventListener(ALERT_SOUND_EVENT, sync);
     return () => window.removeEventListener(ALERT_SOUND_EVENT, sync);
+  }, []);
+  // 안드로이드 앱(하이브리드): 고른 알림 소리를 앱에 알려 앱을 닫아 두었을 때의 휴대폰 알림도 그 소리로 (Notifications.setSound, 2026-11-29)
+  useEffect(() => { if (isNativeApp()) callNative('sound', { key: getAlertSoundChoice() }, 5000).catch(() => {}); }, [alertSoundOn]);
+  useEffect(() => {
+    if (!isNativeApp()) return;
+    const tell = () => callNative('sound', { key: getAlertSoundChoice() }, 5000).catch(() => {});
+    window.addEventListener(ALERT_SOUND_EVENT, tell);
+    return () => window.removeEventListener(ALERT_SOUND_EVENT, tell);
   }, []);
 
   // 고민상담 새 글 수 (마지막으로 고민상담을 본 뒤, 내 글 제외)
