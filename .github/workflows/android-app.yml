@@ -25,7 +25,10 @@ jobs:
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
-          if [ -n "$GOOGLE_SERVICES_JSON" ]; then printf '%s' "$GOOGLE_SERVICES_JSON" > android-app/app/google-services.json; echo '알림(Firebase) 켬'; else echo '알림 설정 없음 — 알림 없이 빌드'; fi
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then echo '알림 설정 없음 — 알림 없이 빌드'
+          elif printf '%s' "$GOOGLE_SERVICES_JSON" | grep -q '"project_info"'; then printf '%s' "$GOOGLE_SERVICES_JSON" > android-app/app/google-services.json; echo '알림(Firebase) 켬'
+          elif printf '%s' "$GOOGLE_SERVICES_JSON" | grep -q '"private_key"'; then echo '::warning::GOOGLE_SERVICES_JSON 에 서버 열쇠(…adminsdk…json)가 들어 있어요. google-services.json 내용으로 바꿔 주세요 — 이번엔 알림 없이 빌드'
+          else echo '::warning::GOOGLE_SERVICES_JSON 이 google-services.json 모양이 아니에요(project_info 없음) — 이번엔 알림 없이 빌드'; fi
       - name: 시험판 APK 만들기
         working-directory: android-app
         run: |

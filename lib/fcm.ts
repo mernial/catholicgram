@@ -66,3 +66,19 @@ export async function sendFcm(endpoint: string, payload: FcmPayload): Promise<vo
   const gone = res.status === 404 || code === 'UNREGISTERED';
   throw Object.assign(new Error(`fcm ${res.status} ${code}`), { statusCode: gone ? 410 : res.status });
 }
+
+// 점검: 열쇠 → 구글 로그인 → 가짜 토큰으로 validate_only 보내기 (구글이 '토큰이 틀렸다'고 답하면 로그인·권한은 정상)
+export async function fcmCheck(): Promise<{ configured: boolean; project?: string; auth?: 'ok' | 'fail'; send?: string }> {
+  const sa = serviceAccount();
+  if (!sa) return { configured: false };
+  let token: string;
+  try { token = await accessToken(sa); } catch { return { configured: true, project: sa.project_id, auth: 'fail' }; }
+  const res = await fetch(`https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`, {
+    method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ validate_only: true, message: { token: 'cg-check-invalid-token', data: { title: 'check' } } }),
+  }).catch(() => null);
+  const j = res ? await res.json().catch(() => ({})) as { error?: { status?: string } } : {};
+  // 400 INVALID_ARGUMENT(토큰이 틀림) = 보낼 권한은 있음 · 403 = 권한 없음(FCM API 꺼짐 등) · 401 = 로그인 문제
+  const send = !res ? 'network' : res.ok ? 'ok' : res.status === 400 ? 'ok (가짜 토큰이라 거절 — 정상)' : `${res.status} ${j.error?.status || ''}`.trim();
+  return { configured: true, project: sa.project_id, auth: 'ok', send };
+}
