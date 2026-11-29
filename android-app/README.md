@@ -29,7 +29,7 @@
 '가톨릭그램 시험'(`com.catholicgram.android.dev`) APK 를 만든다 — Play 앱과 **나란히** 설치된다.
 1. 휴대폰에서 https://github.com/mernial/catholicgram/actions/workflows/android-app.yml → 맨 위(초록 ✓) 줄 → 아래 Artifacts 의 `catholicgram-dev-apk`
 2. 받은 zip 을 '내 파일'에서 열어 `app-debug.apk` 설치 ('출처를 알 수 없는 앱' 허용 묻기 → 허용)
-3. 알림(Firebase)은 아직 꺼져 있음 — `app/google-services.json` 이 생기면 켜짐
+3. 알림(Firebase): GitHub 비밀 `GOOGLE_SERVICES_JSON`(Firebase 프로젝트 `catholicgram-1d934` 의 google-services.json 내용 전체)이 있으면 켜짐. 서버는 Vercel `FIREBASE_SERVICE_ACCOUNT` 로 보냄(`lib/fcm.ts`), 앱 알림 주소는 `push_subscriptions` 에 `fcm:<토큰>` · 기기 이름 끝 `|app`
 
 ## 정식 .aab (운영자 Mac, Firebase 준비 뒤)
 `app/google-services.json`(Firebase 에서 받음) 을 두고, 서명은 `signing.properties`(저장소 밖) 또는 환경 변수

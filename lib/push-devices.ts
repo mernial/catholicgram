@@ -24,13 +24,17 @@ export const PAUSE_FOREVER = '9999-12-31T00:00:00.000Z';
 export const PLAY_MARK = '|play';
 // 삼성 인터넷은 모델을 'SAMSUNG SM-S928N' 처럼 적고 크롬(Play 앱)은 'SM-S928N' 이라, 같은 휴대폰이 다른 기기로 잡혀
 // 삼성 인터넷·Play 앱 양쪽에 알림이 하나씩 왔음 (운영자 2026-11-21 사진) → 'SAMSUNG ' 을 떼고 같은 기기로 봄
-const baseDevice = (d: string) => (d.endsWith(PLAY_MARK) ? d.slice(0, -PLAY_MARK.length) : d).replace(/\|SAMSUNG\s+/i, '|');
+// 안드로이드 앱(하이브리드)의 알림 주소는 기기 이름 끝에 '|app' (endpoint 는 'fcm:…') — 같은 기기라면 이 앱을 가장 먼저 고른다 (2026-11-29)
+export const APP_MARK = '|app';
+const baseDevice = (d: string) => (d.endsWith(PLAY_MARK) ? d.slice(0, -PLAY_MARK.length) : d.endsWith(APP_MARK) ? d.slice(0, -APP_MARK.length) : d).replace(/\|SAMSUNG\s+/i, '|');
 
 export function onePerDevice<T extends PushSub>(subs: T[]): T[] {
   const latest = new Map<string, T>();
   const rest: T[] = [];
   const seenAt = (s: T) => +new Date(s.last_seen || s.created_at || 0);
+  const isApp = (s: T) => !!s.device?.endsWith(APP_MARK) || s.endpoint.startsWith('fcm:');
   const isPlay = (s: T) => !!s.device?.endsWith(PLAY_MARK);
+  const rankOf = (s: T) => (isApp(s) ? 2 : isPlay(s) ? 1 : 0);
   for (const s of subs) {
     if (!s.device) { rest.push(s); continue; } // 기기를 모르면 따로 (예전 구독 · 컴퓨터)
     const key = `${s.user_id || ''}|${baseDevice(s.device)}`;
@@ -38,8 +42,9 @@ export function onePerDevice<T extends PushSub>(subs: T[]): T[] {
     // Play 앱 구독을 먼저 고르되, 그 구독이 다른 앱보다 2주 넘게 안 열린 것이면(Play 앱을 지웠거나 안 씀) 최근에 연 앱으로
     // — 예전엔 오래된 Play 구독만 늘 골라, 알림이 아무 데도 안 가고 앱을 열어야 보였음 (2026-11-21)
     const STALE = 14 * 86400e3;
-    const preferPlay = (a: T, b: T) => isPlay(a) && !isPlay(b) && seenAt(a) > seenAt(b) - STALE;
-    const better = !cur || (isPlay(s) !== isPlay(cur) ? (preferPlay(s, cur) || (!preferPlay(cur, s) && seenAt(s) > seenAt(cur))) : seenAt(s) > seenAt(cur));
+    // 앱(하이브리드) > Play 앱 > 그 밖의 순서로 고르되, 2주 넘게 안 연 쪽은 우선하지 않음
+    const prefer = (a: T, b: T) => rankOf(a) > rankOf(b) && seenAt(a) > seenAt(b) - STALE;
+    const better = !cur || (rankOf(s) !== rankOf(cur) ? (prefer(s, cur) || (!prefer(cur, s) && seenAt(s) > seenAt(cur))) : seenAt(s) > seenAt(cur));
     if (better) latest.set(key, s);
   }
   // 같은 기기에서 고른 앱이 알림을 꺼 두었으면 그 기기에는 보내지 않는다 (다른 앱으로 대신 보내지도 않음)
@@ -70,7 +75,7 @@ export async function pushDeviceKey(): Promise<string> {
     model = v?.model || '';
     platform = v?.platform || platform;
   } catch { /* 못 읽으면 아래에서 */ }
-  if (!model) { const m = ua.match(/Android [\d.]+; ([^;)]+)/); if (m && m[1].trim() !== 'K') model = m[1].trim().replace(/^SAMSUNG\s+/i, ''); }
+  if (!model) { const m = ua.match(/Android [\d.]+; ([^;)]+)/); if (m && m[1].trim() !== 'K') model = m[1].trim().replace(/^SAMSUNG\s+/i, '').replace(/\s+Build\/.*$/, ''); }
   if (/iPhone|iPod/.test(ua)) return 'iOS|iPhone';
   if (/iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return 'iOS|iPad';
   if (!platform) platform = /Android/.test(ua) ? 'Android' : '';

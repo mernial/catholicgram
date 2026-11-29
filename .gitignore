@@ -42,3 +42,6 @@ next-env.d.ts
 
 # 파이썬 캐시
 __pycache__/
+
+# Firebase 설정 파일은 저장소에 올리지 않음 (GitHub 비밀 GOOGLE_SERVICES_JSON · 운영자 iCloud)
+android-app/app/google-services.json

@@ -12,7 +12,7 @@ export async function POST(request: Request) {
   const { data: { user } } = await admin.auth.getUser(token);
   if (!user) return Response.json({ error: 'unauthorized' }, { status: 401 });
   const b = await request.json().catch(() => null) as { endpoint?: string; p256dh?: string; auth?: string; device?: string | null } | null;
-  if (!b?.endpoint || !/^https:\/\//.test(b.endpoint) || b.endpoint.length > 2000 || !b.p256dh || !b.auth) return Response.json({ error: 'bad request' }, { status: 400 });
+  if (!b?.endpoint || !/^(https:\/\/|fcm:)/.test(b.endpoint) || b.endpoint.length > 2000 || !b.p256dh || !b.auth) return Response.json({ error: 'bad request' }, { status: 400 });
   const row = { user_id: user.id, endpoint: b.endpoint, p256dh: b.p256dh, auth: b.auth, device: typeof b.device === 'string' ? b.device.slice(0, 120) : null, last_seen: new Date().toISOString() };
   let { error } = await admin.from('push_subscriptions').upsert(row, { onConflict: 'endpoint' });
   if (error && (error.code === 'PGRST204' || error.code === '42703')) ({ error } = await admin.from('push_subscriptions').upsert({ user_id: row.user_id, endpoint: row.endpoint, p256dh: row.p256dh, auth: row.auth }, { onConflict: 'endpoint' }));

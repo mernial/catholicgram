@@ -1,4 +1,6 @@
 import { supabase } from '@/lib/supabase';
+import { callNative, isNativeApp } from '@/lib/native-app';
+import { FCM_PREFIX } from '@/lib/fcm-shared';
 
 // 로그아웃·탈퇴 때: 이 기기에 남은 사진(메시지·건의 사진 포함) 캐시와 화면 기록을 지운다 (같은 기기를 다른 사람이 쓸 때를 대비)
 export async function clearPrivateData() {
@@ -11,6 +13,10 @@ export async function signOutAndClear() {
     const reg = typeof navigator !== 'undefined' ? await navigator.serviceWorker?.getRegistration('/sw.js') : undefined;
     const sub = await reg?.pushManager.getSubscription();
     if (sub) await supabase.from('push_subscriptions').delete().eq('endpoint', sub.endpoint);
+    if (isNativeApp()) {
+      const r = await callNative<{ token?: string | null }>('push', { action: 'status' }, 5000).catch(() => null);
+      if (r?.token) await supabase.from('push_subscriptions').delete().eq('endpoint', `${FCM_PREFIX}${r.token}`);
+    }
   } catch { /* 무시 */ }
   await supabase.auth.signOut().catch(() => {});
   await clearPrivateData();
