@@ -53,6 +53,15 @@ const aborted = (e: unknown) => (e as { name?: string })?.name === 'AbortError';
 // 파일을 받는 동안 '누른 순간'이 지나 공유 창이 막힘(아이폰) → 이제 받아 두었으니 한 번 더 누르면 열림
 const blocked = (e: unknown) => (e as { name?: string })?.name === 'NotAllowedError';
 
+// 저장 창의 '저장' 단추 (누른 순간이라 막히지 않음): 아이폰·아이패드는 공유 창('비디오 저장'), 나머지는 내려받기
+export async function saveFileNow(file: File): Promise<boolean> {
+  if (isAppleDevice() && canShareFiles([file])) {
+    try { await navigator.share({ files: [file] }); return true; } catch (e) { if (aborted(e)) return false; }
+  }
+  download(file);
+  return true;
+}
+
 export const download = (file: File) => {
   const href = URL.createObjectURL(file);
   const a = document.createElement('a');
@@ -66,8 +75,12 @@ export async function saveMedia(urls: string[]): Promise<MediaResult> {
   if (isNativeApp()) {
     try { return (await nativeSave(urls.map(url => ({ url })))) > 0 ? 'saved' : 'failed'; } catch { return 'failed'; }
   }
+  const wasReady = urls.every(u => ready.has(u));
   const list = await getFiles(urls);
   if (!list) { window.open(urls[0], '_blank', 'noopener'); return 'opened'; } // 받지 못하면 새 창에서 꾹 눌러 저장
+  // 동영상처럼 받는 데 오래 걸린 파일: 다 받은 뒤엔 휴대폰이 '누른 순간'으로 보지 않아 아이폰·아이패드는 저장 창이 막히고
+  // 일부 안드로이드는 내려받기를 막았음 (운영자 2026-11-29: 1:1 대화의 동영상이 다운이 안 됨) → 준비되면 저장 창을 띄워 '저장'을 한 번 더 누르게
+  if (!wasReady && list.some(f => f.type.startsWith('video/'))) { openSavePanel(list, []); return 'panel'; }
   if (isAppleDevice() && canShareFiles(list)) {
     try { await navigator.share({ files: list }); return 'shared'; }
     catch (e) { if (aborted(e)) return 'cancelled'; if (blocked(e)) return 'retry'; }
