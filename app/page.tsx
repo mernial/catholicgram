@@ -67,7 +67,7 @@ import Stories from '@/components/Stories';
 import HeartBurst from '@/components/HeartBurst';
 import { useDoubleTap } from '@/lib/double-tap';
 import VideoEditor, { OverlayLayer, hasOverlays, type VideoOverlays } from '@/components/VideoOverlays';
-import { MAX_VIDEO_MB, MAX_VIDEO_SECONDS, SHRINK_OVER_MB, getVideoInfo, makeVideoPoster, shrinkVideo } from '@/lib/video';
+import { MAX_VIDEO_MB, MAX_VIDEO_SECONDS, getVideoInfo, makeVideoPoster, needsShrink, shrinkVideo } from '@/lib/video';
 import { type BgmTrack, BUILTIN_BGM, RETIRED_BGM, parsePostMusic, encodeBgm, uniqueTitles } from '@/lib/music';
 import { CC_BGM } from '@/lib/music-cc';
 import { PHOTO_OPTIONS, makeThumb, uploadMedia, uploadPhoto, PHOTO_ONLY_TEXT, VIDEO_ONLY_TEXT, isMediaOnlyText, isVideoUrl } from '@/lib/upload';
@@ -2796,7 +2796,7 @@ export default function Home() {
     setVideoPreviewUrl(previewUrl);
     setComposerOverlays(null);
     setShowVideoEditor(true); // 고르자마자 꾸미기 화면
-    if (file.size <= SHRINK_OVER_MB * 1024 * 1024) { setVideoStatus(''); return; }
+    if (!needsShrink(file.size, info.duration)) { setVideoStatus(''); return; }
     // 큰 영상은 720p 로 줄여서 올린다 (보는 사람마다 전송량이 들므로). 영상 길이만큼 걸리므로 뒤에서 줄이고,
     // 그동안 꾸미기·글쓰기를 할 수 있다. 다 줄면 '공유'가 켜진다. 줄이지 못하면 원본이 한도 안일 때만 그대로
     setVideoStatus('영상 용량을 줄이는 중... 0%');
