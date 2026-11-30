@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useRef, useState } from 'react';
 import Icon from '@/components/Icon';
+import HlsVideo from '@/components/HlsVideo';
 import { clipText } from '@/lib/clip-text';
 
 // 숏폼 영상 꾸미기: 영상 위에 글자·이모티콘을 올려 손가락으로 옮긴다.
@@ -280,7 +281,7 @@ export default function VideoEditor({ src, initial, musicTitle, musicRange, onOp
           onPointerCancel={onPointerUp}
           onPointerDown={onBoxDown}
         >
-          <video src={src} muted autoPlay loop playsInline className="absolute inset-0 w-full h-full object-cover" />
+          <HlsVideo src={src} muted autoPlay loop playsInline className="absolute inset-0 w-full h-full object-cover" />
           {items.map(item => (
             <div
               key={item.id}

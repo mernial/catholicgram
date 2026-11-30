@@ -1,5 +1,6 @@
 'use client';
 
+import { plainSrc, useVideoSource } from '@/lib/hls-video';
 import { useEffect, useRef, useState } from 'react';
 import { OverlayLayer, type VideoOverlays } from '@/components/VideoOverlays';
 import { useDoubleTap } from '@/lib/double-tap';
@@ -28,6 +29,9 @@ export default function ReelVideo({ src, poster, overlays, muted, onToggleMute, 
   const wantMuted = muted || soundless;
   const wantMutedRef = useRef(wantMuted);
   wantMutedRef.current = wantMuted;
+  const visibleRef = useRef(false);
+  visibleRef.current = visible;
+  useVideoSource(ref, src, near); // Stream 영상(HLS)은 가까이 오면 걸어 둠
 
   // 재생: 원하는 소리 상태로 → 막히면 소리 없이 → 그것도 막히면 ▶ 표시 (누르면 재생)
   const start = (video: HTMLVideoElement) => {
@@ -87,7 +91,8 @@ export default function ReelVideo({ src, poster, overlays, muted, onToggleMute, 
     <div className="absolute inset-0 bg-black [container-type:inline-size]" onClick={tap}>
       <video
         ref={ref}
-        src={poster ? src : `${src}#t=0.1`}
+        src={poster ? plainSrc(src) : plainSrc(src, '#t=0.1')}
+        onLoadedMetadata={e => { if (visibleRef.current && e.currentTarget.paused) start(e.currentTarget); }}
         poster={poster || undefined}
         muted={wantMuted}
         loop

@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { ADMIN_EMAILS } from '@/lib/admin';
 import { deleteMedia, filesSafeToDelete, mediaKeyFromUrl } from '@/lib/media-server';
+import { streamEnabled, streamInfo, streamUidFromUrl } from '@/lib/stream';
 import { clipText } from '@/lib/clip-text';
 
 // 게시글 고치기 / 지우기 (서버에서 본인 확인 — 데이터베이스 권한 설정과 상관없이 동작)
@@ -39,7 +40,13 @@ export async function POST(request: Request) {
     if (!post.video_url) return Response.json({ error: '영상 글이 아니에요.' }, { status: 400 });
     const url = body.changes?.video_url;
     const key = typeof url === 'string' ? mediaKeyFromUrl(url) : null;
-    if (!key || !key.startsWith(`videos/${user.id}/`) || !/\.(mp4|webm|mov|m4v)$/i.test(key)) return Response.json({ error: 'bad video' }, { status: 400 });
+    const sUid = typeof url === 'string' ? streamUidFromUrl(url) : null;
+    if (sUid) {
+      // Stream 영상: 요청한 사람이 올린 것, 또는 관리자가 이 글 주인 영상을 옮긴 것 (lib/stream meta.owner)
+      const info = streamEnabled() ? await streamInfo(sUid).catch(() => null) : null;
+      if (!info || !(info.meta?.owner === user.id || (isAdmin && info.meta?.owner === post.user_id))) return Response.json({ error: 'bad video' }, { status: 400 });
+      if (!info.readyToStream) return Response.json({ error: '영상이 아직 준비되지 않았어요.' }, { status: 409 });
+    } else if (!key || !key.startsWith(`videos/${user.id}/`) || !/\.(mp4|webm|mov|m4v)$/i.test(key)) return Response.json({ error: 'bad video' }, { status: 400 });
     const { error } = await admin.from('posts').update({ video_url: url }).eq('id', body.id);
     if (error) return Response.json({ error: `고치지 못했어요. (${error.message})` }, { status: 500 });
     const safe = await filesSafeToDelete(admin, [post.video_url], post.user_id, { postId: post.id });

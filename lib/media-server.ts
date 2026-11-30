@@ -2,6 +2,7 @@
 // 환경 변수 (Vercel): NEXT_PUBLIC_MEDIA_URL = Worker 주소, R2_UPLOAD_SECRET = Worker 의 UPLOAD_SECRET 과 같은 값
 import { createHmac, randomBytes } from 'crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { deleteStream, streamEnabled, streamInfo, streamUidFromUrl } from '@/lib/stream';
 
 export const mediaBase = () => (process.env.NEXT_PUBLIC_MEDIA_URL || '').replace(/\/+$/, '');
 export const mediaEnabled = () => !!(mediaBase() && process.env.R2_UPLOAD_SECRET);
@@ -21,10 +22,14 @@ export const newMediaKey = (kind: string, userId: string, ext: string) =>
   `${kind}/${userId}/${Date.now()}_${randomBytes(12).toString('hex')}.${ext.replace(/[^a-z0-9]/gi, '').slice(0, 5) || 'bin'}`;
 
 // R2 주소 → 경로 (우리 저장소 주소가 아니면 null)
+// 내 도메인으로 옮긴 뒤에도 예전 주소(NEXT_PUBLIC_MEDIA_OLD_URL, workers.dev)로 적힌 파일을 우리 것으로 알아봄
 export const mediaKeyFromUrl = (url: string | null | undefined) => {
-  const base = mediaBase();
-  if (!url || !base || !url.startsWith(base + '/')) return null;
-  return url.slice(base.length + 1).split('?')[0].split('/').map(decodeURIComponent).join('/');
+  if (!url) return null;
+  for (const raw of [mediaBase(), process.env.NEXT_PUBLIC_MEDIA_OLD_URL || '']) {
+    const base = raw.replace(/\/+$/, '');
+    if (base && url.startsWith(base + '/')) return url.slice(base.length + 1).split('?')[0].split('/').map(decodeURIComponent).join('/');
+  }
+  return null;
 };
 
 export async function putMedia(key: string, body: ArrayBuffer | Blob, contentType: string) {
@@ -48,6 +53,13 @@ export async function filesSafeToDelete(
   for (const url of new Set(urls.filter((u): u is string => !!u))) {
     const key = mediaKeyFromUrl(url);
     if (key && key.split('/')[1] !== ownerId) continue;
+    // Stream 영상: 올릴 때 적어 둔 주인(meta.owner)이 같을 때만
+    const sUid = streamUidFromUrl(url);
+    if (sUid) {
+      if (!streamEnabled()) continue;
+      const info = await streamInfo(sUid).catch(() => null);
+      if (!info || info.meta?.owner !== ownerId) continue;
+    }
     const video = url.split('/post-videos/')[1];
     if (video && decodeURIComponent(video.split('?')[0]).split('/')[0] !== ownerId) continue;
     if (await usedElsewhere(admin, url, except)) continue;
@@ -93,6 +105,8 @@ export async function purgeOldDeletedMessages(admin: SupabaseClient) {
 
 // R2 에 있는 파일들 지우기 (다른 주소는 무시, 실패해도 무시). 지울 주소는 filesSafeToDelete 로 고른 것만 넘긴다
 export async function deleteMedia(urls: (string | null | undefined)[]) {
+  // Stream 영상 (lib/stream)
+  if (streamEnabled()) await Promise.all(urls.map(streamUidFromUrl).filter((u): u is string => !!u).map(deleteStream));
   if (!mediaEnabled()) return;
   await Promise.all(urls.map(mediaKeyFromUrl).filter((k): k is string => !!k).map(key =>
     fetch(mediaUrl(key), { method: 'DELETE', headers: { Authorization: `Bearer ${mediaToken('DELETE', key)}` } }).catch(() => null)));
