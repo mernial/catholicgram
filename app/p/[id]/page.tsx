@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { createClient } from '@supabase/supabase-js';
 import { postPlainText, splitPostStickers } from '@/lib/stickers';
 import OpenPost, { OpenInAppButton } from './OpenPost';
+import HlsVideo from '@/components/HlsVideo';
 
 // 카카오톡 등으로 공유한 게시글 주소 (/p/글id)
 //  - 미리 보기(og)에 그 글의 사진·작성자·글
@@ -86,7 +87,7 @@ export default async function SharedPostPage({ params }: Props) {
             </div>
           </header>
           {post.video_url ? (
-            <video src={post.video_url} poster={post.video_poster || undefined} controls playsInline preload="metadata" className="w-full max-h-[70dvh] bg-black" />
+            <HlsVideo src={post.video_url} poster={post.video_poster || undefined} controls playsInline preload="metadata" className="w-full max-h-[70dvh] bg-black" />
           ) : (
             (post.images || []).map((src, i) => (
               <img key={i} src={src} alt={`사진 ${i + 1}`} className="w-full max-h-[80dvh] object-contain bg-black" />

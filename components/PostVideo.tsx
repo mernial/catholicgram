@@ -5,6 +5,7 @@ import { OverlayLayer, type VideoOverlays } from '@/components/VideoOverlays';
 import { useDoubleTap } from '@/lib/double-tap';
 import HeartBurst from '@/components/HeartBurst';
 import Icon from '@/components/Icon';
+import { plainSrc, useVideoSource } from '@/lib/hls-video';
 
 // 지금 영상 말고 화면의 다른 영상은 모두 소리를 끈다 (소리가 두 번 겹쳐 들리는 것 방지)
 const silenceOthers = (keep: HTMLVideoElement, pause = false) => {
@@ -29,17 +30,23 @@ export default function PostVideo({ src, poster, overlays, hasMusic, musicTitle,
   const ref = useRef<HTMLVideoElement>(null);
   const [muted, setMuted] = useState(true);
   const [burst, setBurst] = useState(0);
+  const [near, setNear] = useState(false); // 화면 가까이 오면 Stream 영상(HLS)을 걸어 둠
+  const shownRef = useRef(false);
   const soundless = !!overlays?.muteOriginal;
+  useVideoSource(ref, src, near);
 
   useEffect(() => {
     const video = ref.current;
     if (!video) return;
     const observer = new IntersectionObserver(([entry]) => {
-      if (entry.intersectionRatio >= 0.6) video.play().catch(() => {});
+      shownRef.current = entry.intersectionRatio >= 0.6;
+      if (shownRef.current) video.play().catch(() => {});
       else video.pause();
     }, { threshold: [0, 0.6, 1] });
+    const nearObs = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) setNear(true); }, { rootMargin: '800px 0px' });
     observer.observe(video);
-    return () => observer.disconnect();
+    nearObs.observe(video);
+    return () => { observer.disconnect(); nearObs.disconnect(); };
   }, []);
 
   const onTap = () => {
@@ -59,9 +66,10 @@ export default function PostVideo({ src, poster, overlays, hasMusic, musicTitle,
     <div className="relative bg-black [container-type:inline-size] tablet:mx-auto tablet:w-[min(100%,calc(75dvh*0.8))]">
       <video
         ref={ref}
-        src={poster ? src : `${src}#t=0.1`}
+        src={poster ? plainSrc(src) : plainSrc(src, '#t=0.1')}
         poster={poster || undefined}
         muted={muted}
+        onLoadedMetadata={e => { if (shownRef.current && e.currentTarget.paused) e.currentTarget.play().catch(() => {}); }}
         onVolumeChange={e => setMuted(e.currentTarget.muted)}
         loop
         playsInline
@@ -94,6 +102,7 @@ export function VideoViewer({ src, poster, overlays, onDoubleTap }: { src: strin
   const [paused, setPaused] = useState(false);
   const [burst, setBurst] = useState(0);
   const soundless = !!overlays?.muteOriginal;
+  useVideoSource(ref, src);
 
   useEffect(() => {
     const video = ref.current;
@@ -117,7 +126,7 @@ export function VideoViewer({ src, poster, overlays, onDoubleTap }: { src: strin
   return (
     // 아이패드(전체 화면 크게 보기)는 더 크게, 가로로 들면 화면 높이에 맞춤
     <div className="relative aspect-[4/5] mx-auto bg-black [container-type:inline-size] w-[min(100%,calc(60dvh*0.8))] tablet:w-[min(100%,calc(66dvh*0.8))] tablet-land:w-[min(100%,calc((100dvh_-_5rem)*0.8))]" onClick={tap}>
-      <video ref={ref} src={src} poster={poster || undefined} loop playsInline className="absolute inset-0 w-full h-full object-cover" />
+      <video ref={ref} src={plainSrc(src)} poster={poster || undefined} loop playsInline onLoadedMetadata={e => { if (e.currentTarget.paused && !paused) e.currentTarget.play().catch(() => {}); }} className="absolute inset-0 w-full h-full object-cover" />
       <OverlayLayer overlays={overlays} />
       {paused && <span className="absolute inset-0 flex items-center justify-center text-white text-5xl bg-black/20"><Icon name="play" fill className="w-14 h-14 drop-shadow" /></span>}
       <HeartBurst show={burst} />

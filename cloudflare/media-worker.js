@@ -43,7 +43,7 @@ function same(a, b) {
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const key = decodeURIComponent(url.pathname.slice(1));
     const method = request.method;
@@ -74,6 +74,13 @@ export default {
     if (method === 'GET' || method === 'HEAD') {
       if (!key) return json({ ok: true, service: 'catholicgram-media' });
       const range = request.headers.get('range');
+      // 내 도메인(예: media.…)으로 열 때: 서울 등 가까운 Cloudflare 서버에 보관해 두고 바로 보냄 (workers.dev 주소에서는 효과 없음)
+      // 파일 이름이 올릴 때마다 새로 정해지고 바뀌지 않으므로 오래 보관해도 됨. 영상 구간 요청(range)은 그대로 R2 에서
+      const edge = method === 'GET' && !range && typeof caches !== 'undefined' ? caches.default : null;
+      if (edge) {
+        const hit = await edge.match(request).catch(() => null);
+        if (hit) return hit;
+      }
       const obj = await env.MEDIA.get(key, range ? { range: request.headers } : undefined);
       if (!obj) return new Response('not found', { status: 404, headers: CORS });
       const headers = new Headers(CORS);
@@ -93,7 +100,9 @@ export default {
         return new Response(method === 'HEAD' ? null : obj.body, { status: 206, headers });
       }
       headers.set('Content-Length', String(obj.size));
-      return new Response(method === 'HEAD' ? null : obj.body, { headers });
+      const res = new Response(method === 'HEAD' ? null : obj.body, { headers });
+      if (edge && ctx && obj.size <= 25 * 1024 * 1024) ctx.waitUntil(edge.put(request, res.clone()).catch(() => {}));
+      return res;
     }
 
     if (method === 'PUT' || method === 'DELETE') {

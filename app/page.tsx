@@ -68,6 +68,7 @@ import HeartBurst from '@/components/HeartBurst';
 import { useDoubleTap } from '@/lib/double-tap';
 import VideoEditor, { OverlayLayer, hasOverlays, type VideoOverlays } from '@/components/VideoOverlays';
 import { MAX_VIDEO_MB, MAX_VIDEO_SECONDS, getVideoInfo, makeVideoPoster, needsShrink, shrinkVideo } from '@/lib/video';
+import { STREAM_MAX_MB, streamOn, uploadToStream, waitReady } from '@/lib/stream-client';
 import { type BgmTrack, BUILTIN_BGM, RETIRED_BGM, parsePostMusic, encodeBgm, uniqueTitles } from '@/lib/music';
 import { CC_BGM } from '@/lib/music-cc';
 import { PHOTO_OPTIONS, makeThumb, uploadMedia, uploadPhoto, PHOTO_ONLY_TEXT, VIDEO_ONLY_TEXT, isMediaOnlyText, isVideoUrl } from '@/lib/upload';
@@ -825,6 +826,9 @@ export default function Home() {
       // 이 창이 홈 화면 앱인지 알려서, 알림을 누르면 브라우저가 아닌 앱으로 열리게 한다
       const standaloneNow = window.matchMedia('(display-mode: standalone)').matches || nav.standalone === true;
       navigator.serviceWorker.ready.then(reg => reg.active?.postMessage({ type: 'client-info', standalone: standaloneNow })).catch(() => {});
+      // 사진 저장소를 내 도메인으로 옮겼으면: 예전 주소로 적힌 사진도 새 주소로 받게 (public/sw.js media-alias)
+      const mediaFrom = process.env.NEXT_PUBLIC_MEDIA_OLD_URL, mediaTo = process.env.NEXT_PUBLIC_MEDIA_URL;
+      if (mediaFrom && mediaTo && mediaFrom !== mediaTo) navigator.serviceWorker.ready.then(reg => reg.active?.postMessage({ type: 'media-alias', from: mediaFrom.replace(/\/+$/, ''), to: mediaTo.replace(/\/+$/, '') })).catch(() => {});
       // 앱이 열려 있을 때 알림을 누르면: 새로고침 없이 해당 글/대화로 이동
       navigator.serviceWorker.addEventListener('message', (e: MessageEvent) => {
         // 앱을 보고 있을 때 온 알림: 휴대폰 알림음 대신 '찬미예수님'
@@ -2357,7 +2361,14 @@ export default function Home() {
       let videoUrl: string | null = null;
       let videoError: { message: string } | null = null;
       try {
-        videoUrl = await uploadMedia(selectedVideo, { kind: 'videos', ext, contentType: selectedVideo.type || 'video/mp4', bucket: 'post-videos', path: videoName });
+        if (await streamOn()) {
+          // Cloudflare Stream: 여러 화질로 바꿔 두고 보는 휴대폰 속도에 맞춰 보냄 (lib/stream-client)
+          const r = await uploadToStream(selectedVideo, setVideoStatus);
+          videoUrl = r.hls;
+          if (!posterUrl && r.thumbnail) posterUrl = r.thumbnail;
+        } else {
+          videoUrl = await uploadMedia(selectedVideo, { kind: 'videos', ext, contentType: selectedVideo.type || 'video/mp4', bucket: 'post-videos', path: videoName });
+        }
       } catch (err) { videoError = { message: err instanceof Error ? err.message : String(err) }; }
       setVideoStatus('');
       if (videoError || !videoUrl) {
@@ -2796,7 +2807,11 @@ export default function Home() {
     setVideoPreviewUrl(previewUrl);
     setComposerOverlays(null);
     setShowVideoEditor(true); // 고르자마자 꾸미기 화면
-    if (!needsShrink(file.size, info.duration)) { setVideoStatus(''); return; }
+    // Stream 이 켜져 있으면 줄이지 않음 (Cloudflare 가 화질별로 바꿔 줌) — 너무 크면만 줄임
+    if (await streamOn()) {
+      if (videoJobRef.current !== job) return;
+      if (file.size <= STREAM_MAX_MB * 1024 * 1024) { setVideoStatus(''); return; }
+    } else if (!needsShrink(file.size, info.duration)) { setVideoStatus(''); return; }
     // 큰 영상은 720p 로 줄여서 올린다 (보는 사람마다 전송량이 들므로). 영상 길이만큼 걸리므로 뒤에서 줄이고,
     // 그동안 꾸미기·글쓰기를 할 수 있다. 다 줄면 '공유'가 켜진다. 줄이지 못하면 원본이 한도 안일 때만 그대로
     setVideoStatus('영상 용량을 줄이는 중... 0%');
@@ -2899,6 +2914,21 @@ export default function Home() {
     if (!(await askConfirm({ title: '영상을 가볍게 다시 올릴까요?', message: '720p 로 줄여서 끊기지 않게 바꿔요. 영상 길이만큼(최대 1분) 걸려요. 끝날 때까지 앱을 켜 두세요.', ok: '다시 올리기', cancel: '취소', icon: 'video' }))) return;
     revideoBusyRef.current = true;
     try {
+      // Stream 이 켜져 있으면: Cloudflare 가 예전 영상을 직접 받아 여러 화질로 바꿈 (휴대폰에서 줄이지 않음)
+      if (await streamOn()) {
+        showToast('영상을 옮기는 중…', 60000, 'revideo');
+        const { data: { session } } = await supabase.auth.getSession();
+        const res = await fetch('/api/stream', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token}` }, body: JSON.stringify({ action: 'migrate', id: post.id }) });
+        const j = await res.json().catch(() => ({}));
+        if (!res.ok || j.error) throw new Error(j.error || 'migrate');
+        if (j.already) { showToast('이미 빠른 영상이에요', 2600, 'revideo'); return; }
+        const r = await waitReady(j.uid, msg => showToast(msg, 60000, 'revideo'));
+        const result = await callPostApi({ action: 'revideo', id: post.id, changes: { video_url: r.hls } });
+        if (result.error) throw new Error(result.error);
+        setPosts(prev => prev.map(p => p.id === post.id ? { ...p, video_url: r.hls } : p));
+        showToast('빠른 영상으로 바꿨어요', 3200, 'revideo');
+        return;
+      }
       showToast('영상을 받는 중…', 60000, 'revideo');
       const res = await fetch(post.video_url);
       if (!res.ok) throw new Error('get');

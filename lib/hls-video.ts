@@ -1,0 +1,70 @@
+'use client';
+// Cloudflare Stream 영상(…/manifest/video.m3u8) 틀기 (lib/stream, 운영자 2026-11-30)
+// 아이폰·맥 사파리는 HLS 를 바로 틀고, 안드로이드·크롬은 hls.js 로 튼다 (보는 휴대폰의 인터넷 속도에 맞춰 화질을 저절로 고름).
+// hls.js 는 버전을 고정하고 무결성 값(SRI)을 붙여 CDN 에서 받는다 (값은 npm hls.js@1.5.20 dist/hls.min.js 와 같음)
+import { useEffect, type RefObject } from 'react';
+
+const HLS_VERSION = '1.5.20';
+const HLS_SRI = 'sha384-V5ruNBgmYcC3SJRUQeNykAAAgde5gOFq/Hu0CZj7bygDP0yRIhkvX8+w0u/7mRvr';
+const HLS_CDNS = [
+  `https://cdn.jsdelivr.net/npm/hls.js@${HLS_VERSION}/dist/hls.min.js`,
+  `https://unpkg.com/hls.js@${HLS_VERSION}/dist/hls.min.js`,
+];
+
+export const isHls = (url?: string | null) => !!url && /\.m3u8(?=[?#]|$)/i.test(url);
+
+type HlsInstance = { loadSource(src: string): void; attachMedia(v: HTMLMediaElement): void; destroy(): void; on(ev: string, fn: (e: unknown, d: { fatal?: boolean; type?: string }) => void): void; recoverMediaError(): void; startLoad(): void };
+type HlsCtor = { new (cfg?: Record<string, unknown>): HlsInstance; isSupported(): boolean; Events: { ERROR: string } };
+
+let loading: Promise<HlsCtor | null> | null = null;
+function loadScript(src: string): Promise<boolean> {
+  return new Promise(resolve => {
+    const s = document.createElement('script');
+    s.src = src; s.async = true; s.integrity = HLS_SRI; s.crossOrigin = 'anonymous';
+    s.onload = () => resolve(true);
+    s.onerror = () => { s.remove(); resolve(false); };
+    document.head.appendChild(s);
+  });
+}
+export function loadHls(): Promise<HlsCtor | null> {
+  const w = window as unknown as { Hls?: HlsCtor };
+  if (w.Hls) return Promise.resolve(w.Hls);
+  if (!loading) loading = (async () => {
+    for (const src of HLS_CDNS) if (await loadScript(src)) return w.Hls ?? null;
+    loading = null; // 다음에 다시 시도
+    return null;
+  })();
+  return loading;
+}
+
+const nativeHls = (v: HTMLVideoElement) => {
+  const ua = navigator.userAgent;
+  const apple = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && /Safari\//.test(ua) && !/Chrome|Chromium|Edg\//.test(ua));
+  return apple && !!v.canPlayType('application/vnd.apple.mpegurl');
+};
+
+/** <video ref> 에 영상 주소를 건다. HLS 가 아니면 그냥 src. enabled=false 면 아직 걸지 않음(멀리 있는 영상) */
+export function useVideoSource(ref: RefObject<HTMLVideoElement | null>, src: string, enabled = true) {
+  useEffect(() => {
+    const v = ref.current;
+    if (!v || !isHls(src) || !enabled) return;
+    if (nativeHls(v)) { v.src = src; return; }
+    let hls: HlsInstance | null = null;
+    let dead = false;
+    loadHls().then(Hls => {
+      if (dead) return;
+      if (!Hls || !Hls.isSupported()) { v.src = src; return; } // 마지막 수단: 휴대폰이 직접
+      hls = new Hls({ capLevelToPlayerSize: true, maxBufferLength: 15, startFragPrefetch: true });
+      hls.on(Hls.Events.ERROR, (_e, d) => {
+        if (!d?.fatal || !hls) return;
+        if (d.type === 'mediaError') hls.recoverMediaError(); else hls.startLoad();
+      });
+      hls.loadSource(src);
+      hls.attachMedia(v);
+    });
+    return () => { dead = true; hls?.destroy(); };
+  }, [ref, src, enabled]);
+}
+
+/** <video src=…> 에 넣을 값: HLS 는 useVideoSource 가 붙이므로 비워 둠 */
+export const plainSrc = (src: string, suffix = '') => (isHls(src) ? undefined : `${src}${suffix}`);

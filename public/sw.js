@@ -126,6 +126,19 @@ const IMG_PATH = /\/storage\/v1\/object\/public\/(community-images|avatars|spons
 // Cloudflare R2 저장소(Worker)의 사진 경로 (영상·음악 제외)
 const R2_IMG_PATH = /^\/(posts|posters|avatars|stories|dm|feedback|sponsor|m\/(community-images|avatars|sponsor-banners))\//;
 const isCachedImage = (url) => (url.hostname.endsWith('.supabase.co') && IMG_PATH.test(url.pathname)) || (url.hostname.endsWith('.workers.dev') && R2_IMG_PATH.test(url.pathname));
+// 사진 저장소 주소를 내 도메인으로 옮긴 뒤(운영자 2026-11-30): 예전 주소(workers.dev)로 적힌 사진도 새 주소로 받아
+// 가까운 Cloudflare 서버 보관함의 덕을 보게 한다. 앱이 { type: 'media-alias', from, to } 를 알려 줌 (META 에도 기억)
+let mediaAlias = null; // { from, to }
+const loadAlias = (async () => {
+  try { const r = await (await caches.open('catholicgram-sw-meta')).match('/__alias'); if (r) mediaAlias = await r.json(); } catch { /* 무시 */ }
+})();
+self.addEventListener('message', (event) => {
+  const d = event.data || {};
+  if (d.type !== 'media-alias' || typeof d.from !== 'string' || typeof d.to !== 'string') return;
+  if (!/^https:\/\/[a-z0-9.-]+$/i.test(d.from) || !/^https:\/\/[a-z0-9.-]+$/i.test(d.to)) return;
+  mediaAlias = { from: d.from, to: d.to };
+  event.waitUntil(caches.open('catholicgram-sw-meta').then(c => c.put('/__alias', new Response(JSON.stringify(mediaAlias)))).catch(() => {}));
+});
 let trimming = false;
 const trimImages = async () => {
   if (trimming) return;
@@ -142,16 +155,19 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET' || req.headers.has('range')) return;
   let url;
   try { url = new URL(req.url); } catch { return; }
-  if (!isCachedImage(url)) return;
+  const aliased = mediaAlias && (url.origin === mediaAlias.from || url.origin === mediaAlias.to) && R2_IMG_PATH.test(url.pathname);
+  if (!isCachedImage(url) && !aliased) return;
   // 사진을 못 받아 앱이 다시 받을 때(components/ImageRetry) 붙이는 cgr=번호 는 빼고 보관 → 다음엔 원래 주소로 바로 꺼냄
   let key = req.url;
   if (url.searchParams.has('cgr')) { url.searchParams.delete('cgr'); key = url.toString(); }
   event.respondWith((async () => {
     try {
       const cache = await caches.open(IMG_CACHE);
+      await loadAlias;
       const hit = await cache.match(key);
       if (hit) return hit;
-      const res = await fetch(req.url, { mode: 'cors', credentials: 'omit' });
+      const src = mediaAlias && url.origin === mediaAlias.from ? mediaAlias.to + req.url.slice(mediaAlias.from.length) : req.url;
+      const res = await fetch(src, { mode: 'cors', credentials: 'omit' }).catch(() => (src !== req.url ? fetch(req.url, { mode: 'cors', credentials: 'omit' }) : Promise.reject()));
       if (res.ok) event.waitUntil(cache.put(key, res.clone()).then(trimImages).catch(() => {}));
       return res;
     } catch {
