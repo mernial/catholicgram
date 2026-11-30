@@ -25,12 +25,29 @@ export async function POST(request: Request) {
   if (!user) return Response.json({ error: '로그인이 필요합니다.' }, { status: 401 });
 
   const body = ((await request.json().catch(() => ({}))) ?? {}) as { action?: string; id?: string; changes?: Record<string, unknown> };
-  if (!body.id || (body.action !== 'update' && body.action !== 'delete')) return Response.json({ error: 'bad request' }, { status: 400 });
+  if (!body.id || (body.action !== 'update' && body.action !== 'delete' && body.action !== 'revideo')) return Response.json({ error: 'bad request' }, { status: 400 });
 
   const { data: post } = await admin.from('posts').select('*').eq('id', body.id).maybeSingle();
   if (!post) return Response.json({ error: '글을 찾을 수 없어요.' }, { status: 404 });
   const isOwner = post.user_id === user.id;
   const isAdmin = !!user.email && ADMIN_EMAILS.includes(user.email);
+
+  // 영상 가볍게 다시 올리기 (운영자 2026-11-30 '쇼폼이 끊김'): 글 주인이나 관리자가 휴대폰에서 720p 로 줄인 영상을 올리고 주소만 바꿈.
+  // 새 영상은 우리 저장소(R2)에 지금 요청한 사람이 올린 영상만 받음. 예전 영상 파일은 다른 곳에서 안 쓰면 지움
+  if (body.action === 'revideo') {
+    if (!isOwner && !isAdmin) return Response.json({ error: '내 글만 고칠 수 있어요.' }, { status: 403 });
+    if (!post.video_url) return Response.json({ error: '영상 글이 아니에요.' }, { status: 400 });
+    const url = body.changes?.video_url;
+    const key = typeof url === 'string' ? mediaKeyFromUrl(url) : null;
+    if (!key || !key.startsWith(`videos/${user.id}/`) || !/\.(mp4|webm|mov|m4v)$/i.test(key)) return Response.json({ error: 'bad video' }, { status: 400 });
+    const { error } = await admin.from('posts').update({ video_url: url }).eq('id', body.id);
+    if (error) return Response.json({ error: `고치지 못했어요. (${error.message})` }, { status: 500 });
+    const safe = await filesSafeToDelete(admin, [post.video_url], post.user_id, { postId: post.id });
+    const videoFiles = safe.map(u => storagePath(u, 'post-videos')).filter((x): x is string => !!x);
+    if (videoFiles.length) await admin.storage.from('post-videos').remove(videoFiles).catch(() => null);
+    await deleteMedia(safe);
+    return Response.json({ ok: true });
+  }
 
   if (body.action === 'update') {
     if (!isOwner) return Response.json({ error: '내 글만 고칠 수 있어요.' }, { status: 403 });
