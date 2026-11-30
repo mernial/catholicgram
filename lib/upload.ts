@@ -1,5 +1,6 @@
 import imageCompression from 'browser-image-compression';
 import { supabase } from '@/lib/supabase';
+import { THUMB_OPTIONS } from '@/lib/thumb';
 
 // 올린 파일은 이름이 매번 새로 정해지고 바뀌지 않으므로 휴대폰이 1년 동안 다시 받지 않게 한다 (전송량 절약)
 export const UPLOAD_CACHE = '31536000';
@@ -10,16 +11,21 @@ export type MediaKind = 'posts' | 'videos' | 'posters' | 'avatars' | 'stories' |
 
 // 파일 하나 올리기 → 공개 주소.
 // Cloudflare R2 가 설정돼 있으면 R2 로(내려받는 전송량 무료), 아니면 예전처럼 수파베이스 저장소(bucket/path)로.
-export async function uploadMedia(file: Blob, opts: { kind: MediaKind; ext: string; contentType: string; bucket: string; path: string }): Promise<string> {
+// thumb: 작은 칸용 사진(글 사진만, lib/thumb) — 올리지 못해도 원본으로 보이므로 실패는 넘어감
+export async function uploadMedia(file: Blob, opts: { kind: MediaKind; ext: string; contentType: string; bucket: string; path: string; thumb?: Blob | null }): Promise<string> {
   const { data: { session } } = await supabase.auth.getSession();
   const res = await fetch('/api/media/token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token}` },
-    body: JSON.stringify({ kind: opts.kind, ext: opts.ext }),
+    body: JSON.stringify({ kind: opts.kind, ext: opts.ext, pair: !!opts.thumb }),
   }).catch(() => null);
-  const ticket = res?.ok ? await res.json().catch(() => null) as { enabled?: boolean; uploadUrl?: string; token?: string; publicUrl?: string } | null : null;
+  const ticket = res?.ok ? await res.json().catch(() => null) as { enabled?: boolean; uploadUrl?: string; token?: string; publicUrl?: string; thumb?: { uploadUrl: string; token: string } } | null : null;
   if (ticket?.enabled && ticket.uploadUrl && ticket.token && ticket.publicUrl) {
+    const thumbPut = opts.thumb && ticket.thumb
+      ? fetch(ticket.thumb.uploadUrl, { method: 'PUT', headers: { Authorization: `Bearer ${ticket.thumb.token}`, 'Content-Type': 'image/jpeg' }, body: opts.thumb }).catch(() => null)
+      : null;
     const put = await fetch(ticket.uploadUrl, { method: 'PUT', headers: { Authorization: `Bearer ${ticket.token}`, 'Content-Type': opts.contentType }, body: file });
+    await thumbPut;
     if (!put.ok) throw new Error(`upload failed (${put.status})`);
     return ticket.publicUrl;
   }
@@ -45,3 +51,8 @@ export const VIDEO_ONLY_TEXT = '🎬 동영상';
 export const photoBundleText = (n: number) => `${PHOTO_ONLY_TEXT} ${n}장`;
 export const isMediaOnlyText = (t?: string | null) => !!t && (t === PHOTO_ONLY_TEXT || t === VIDEO_ONLY_TEXT || /^📷 사진 \d+장$/.test(t));
 export const isVideoUrl = (u?: string | null) => !!u && /\.(mp4|mov|m4v|webm)(?:[?#]|$)/i.test(u);
+
+// 글 사진의 작은 칸용 사본 (못 만들면 null — 그러면 원본만 올림)
+export async function makeThumb(file: Blob): Promise<Blob | null> {
+  try { return await imageCompression(file as File, THUMB_OPTIONS); } catch { return null; }
+}

@@ -1,5 +1,6 @@
 'use client';
 
+import ThumbImg from '@/components/ThumbImg';
 import { useEffect, useMemo, useState } from 'react';
 import { User } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
@@ -310,7 +311,7 @@ export default function ExploreTab({ user, posts, blockedIds, initialQuery, onOp
       {items.map(({ post, followed }) => (
         <button key={post.id} onClick={() => openPost(post)} className="relative aspect-square overflow-hidden bg-white text-left">
           {post.images?.[0] ? (
-            <img src={post.images[0]} alt="" className="absolute inset-0 w-full h-full object-cover" loading="lazy" />
+            <ThumbImg src={post.images[0]} alt="" className="absolute inset-0 w-full h-full object-cover" />
           ) : (() => {
             // 이모티콘만 있는 글은 그 이모티콘 그림으로
             const { text, stickers } = splitPostStickers(post.content);

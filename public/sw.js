@@ -121,7 +121,7 @@ self.addEventListener('pushsubscriptionchange', (event) => {
 // 사진(게시물·프로필·광고)은 한 번 받으면 휴대폰에 보관해 두고 다시 받지 않는다 (서버 전송량 절약).
 // 사진 주소는 올릴 때마다 새 이름이라 내용이 바뀌지 않는다. 영상은 부분 요청이라 제외.
 const IMG_CACHE = 'catholicgram-img-v1';
-const IMG_MAX = 500;
+const IMG_MAX = 1500; // 휴대폰에 보관할 사진 수 (운영자 2026-11-30 '바로 뜨게' — 500 → 1500, 휴대폰이 모자라면 브라우저가 알아서 비움)
 const IMG_PATH = /\/storage\/v1\/object\/public\/(community-images|avatars|sponsor-banners)\//;
 // Cloudflare R2 저장소(Worker)의 사진 경로 (영상·음악 제외)
 const R2_IMG_PATH = /^\/(posts|posters|avatars|stories|dm|feedback|sponsor|m\/(community-images|avatars|sponsor-banners))\//;
