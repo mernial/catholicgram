@@ -2892,6 +2892,35 @@ export default function Home() {
     const json = await res.json().catch(() => ({}));
     return res.ok ? json : { error: json.error || '처리하지 못했어요.' };
   };
+  // 영상 가볍게 다시 올리기 (글 주인·관리자, 운영자 2026-11-30): 이미 올라간 무거운 영상을 이 휴대폰에서 720p 로 다시 녹화해 바꿔 끼움
+  const revideoBusyRef = useRef(false);
+  const revideoPost = async (post: Post) => {
+    if (!post.video_url || !user || revideoBusyRef.current) return;
+    if (!(await askConfirm({ title: '영상을 가볍게 다시 올릴까요?', message: '720p 로 줄여서 끊기지 않게 바꿔요. 영상 길이만큼(최대 1분) 걸려요. 끝날 때까지 앱을 켜 두세요.', ok: '다시 올리기', cancel: '취소', icon: 'video' }))) return;
+    revideoBusyRef.current = true;
+    try {
+      showToast('영상을 받는 중…', 60000, 'revideo');
+      const res = await fetch(post.video_url);
+      if (!res.ok) throw new Error('get');
+      const blob = await res.blob();
+      let last = -1;
+      const out = await shrinkVideo(blob, r => { const pct = Math.floor(r * 10) * 10; if (pct !== last) { last = pct; showToast(`영상을 가볍게 만드는 중… ${pct}%`, 60000, 'revideo'); } });
+      if (!out) { showToast('', 1, 'revideo'); alert('이 휴대폰에서는 영상을 줄일 수 없어요. 다른 휴대폰(크롬)에서 해 보세요.'); return; }
+      if (out.size >= blob.size * 0.85) { showToast('이미 가벼운 영상이에요 · 그대로 둘게요', 2600, 'revideo'); return; }
+      showToast('올리는 중…', 60000, 'revideo');
+      const ext = out.type.includes('webm') ? 'webm' : 'mp4';
+      const url = await uploadMedia(out, { kind: 'videos', ext, contentType: out.type || 'video/mp4', bucket: 'post-videos', path: `${user.id}/re_${Date.now()}.${ext}` });
+      const result = await callPostApi({ action: 'revideo', id: post.id, changes: { video_url: url } });
+      if (result.error) { showToast('', 1, 'revideo'); alert(result.error); return; }
+      setPosts(prev => prev.map(p => p.id === post.id ? { ...p, video_url: url } : p));
+      showToast(`가볍게 바꿨어요 (${Math.round(blob.size / 1048576)}MB → ${Math.max(1, Math.round(out.size / 1048576))}MB)`, 3200, 'revideo');
+    } catch {
+      showToast('', 1, 'revideo');
+      alert('영상을 바꾸지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.');
+    } finally {
+      revideoBusyRef.current = false;
+    }
+  };
   const handleDeletePost = async (postId: string) => {
     if (!(await askConfirm('이 글을 지울까요?\n사진·영상과 댓글도 함께 지워지고 되돌릴 수 없어요.'))) return;
     const result = await callPostApi({ action: 'delete', id: postId });
@@ -8159,6 +8188,7 @@ export default function Home() {
                 {mine && <button onClick={() => { close(); setVisSheetPost(post); }} className={`${row} text-stone-900`}><Icon name={VISIBILITY[post.visibility || 'public'].icon} className="w-6 h-6 shrink-0" />공개 범위 변경<span className="ml-auto text-[0.875rem] text-stone-400">{VISIBILITY[post.visibility || 'public'].label} ›</span></button>}
                 {!mine && <button onClick={() => { close(); goToProfile(post.user_id); }} className={`${row} text-stone-900`}><Icon name="user" className="w-6 h-6 shrink-0" />{post.author_name}님 공간 가기</button>}
                 {user && !mine && <button onClick={() => { close(); setReportTarget({ type: 'post', id: post.id, userId: post.user_id, userName: post.author_name, preview: postPlainText(post.content) }); }} className={`${row} text-red-600`}><Icon name="siren" className="w-6 h-6 shrink-0" />신고하기</button>}
+                {post.video_url && (mine || isAdmin) && <button onClick={() => { close(); revideoPost(post); }} className={`${row} text-stone-900`}><Icon name="video" className="w-6 h-6 shrink-0" />영상 가볍게 다시 올리기<span className="ml-auto text-[0.8125rem] text-stone-400">끊길 때</span></button>}
                 {canDelete && <button onClick={() => { close(); handleDeletePost(post.id); }} className={`${row} text-red-600`}><Icon name="trash" className="w-6 h-6 shrink-0" />삭제</button>}
               </div>
             </div>

@@ -6,17 +6,24 @@ import { useCallback, useEffect, useState } from 'react';
 // 책갈피와 '내 화면에서만 지우기'는 이 휴대폰에만 저장한다 (서버에 남기지 않음)
 
 // 잠깐 떴다 사라지는 안내 (예: '복사했어요')
-export function toast(message: string, ms = 1300) {
+// id 를 주면 같은 안내 하나를 계속 바꿔 씀 (진행률처럼 자주 바뀌는 안내가 쌓이지 않게)
+export function toast(message: string, ms = 1300, id?: string) {
   if (typeof document === 'undefined') return;
-  const el = document.createElement('div');
+  type ToastEl = HTMLDivElement & { _t?: number[] };
+  let el = (id ? document.querySelector(`[data-toast-id="${id}"]`) : null) as ToastEl | null;
+  if (el) { el._t?.forEach(clearTimeout); el.style.opacity = '1'; }
+  else {
+    el = document.createElement('div') as ToastEl;
+    if (id) el.dataset.toastId = id;
+    el.setAttribute('role', 'status');
+    el.style.cssText = 'position:fixed;left:50%;bottom:calc(6rem + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:200;'
+      + 'background:rgba(28,25,23,.9);color:#fff;font-size:15px;font-weight:700;padding:10px 18px;border-radius:999px;pointer-events:none;'
+      + 'transition:opacity .3s;max-width:80vw;text-align:center';
+    document.body.appendChild(el);
+  }
   el.textContent = message;
-  el.setAttribute('role', 'status');
-  el.style.cssText = 'position:fixed;left:50%;bottom:calc(6rem + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:200;'
-    + 'background:rgba(28,25,23,.9);color:#fff;font-size:15px;font-weight:700;padding:10px 18px;border-radius:999px;pointer-events:none;'
-    + 'transition:opacity .3s;max-width:80vw;text-align:center';
-  document.body.appendChild(el);
-  setTimeout(() => { el.style.opacity = '0'; }, ms);
-  setTimeout(() => el.remove(), ms + 400);
+  const node = el;
+  node._t = [window.setTimeout(() => { node.style.opacity = '0'; }, ms), window.setTimeout(() => node.remove(), ms + 400)];
 }
 
 // 글 복사 (클립보드를 못 쓰는 브라우저는 예전 방식으로)
