@@ -5338,7 +5338,7 @@ export default function Home() {
               <button onClick={dismissFeastPrompt} className="text-stone-400 hover:text-stone-700 text-lg leading-none px-1" aria-label="닫기">×</button>
             </div>
           )}
-          {user && profile && isAndroid && testerStatus === 'none' && !testerPromptDismissed && (
+          {/* 테스터 모집 띠: 정식 출시로 끝 (운영자 2026-11-30) */ false && user && profile && isAndroid && testerStatus === 'none' && !testerPromptDismissed && (
             <div className="mx-4 mt-3 p-3.5 rounded-2xl bg-white border border-emerald-200 flex items-center gap-3">
               <IconBadge name="phone" tone="green" />
               <p className="flex-1 text-xs text-stone-700 leading-snug"><b>안드로이드 앱 테스터를 모집해요</b><br />2주만 도와주시면 플레이 스토어에 올라가요 🙏</p>
@@ -6771,7 +6771,7 @@ export default function Home() {
           onOpenMembers={isAdmin ? () => openFromSettings(() => setShowAdminMembers(true)) : undefined}
           onOpenBgm={isAdmin ? () => openFromSettings(() => setShowBgmAdmin(true)) : undefined}
           onOpenVault={isAdmin ? () => openFromSettings(() => setShowMusicVault(true)) : undefined}
-          onOpenTester={testerStatus !== null ? () => openFromSettings(() => setShowTesterSignup(true)) : undefined}
+          onOpenTester={undefined /* 정식 출시(2026-11)로 테스터 신청 끝 — 설정에서 뺌 (운영자 2026-11-30) */}
           onOpenStats={isAdmin ? () => openFromSettings(() => setShowAdminStats(true)) : undefined} />
       )}
 
