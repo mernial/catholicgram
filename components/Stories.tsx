@@ -12,7 +12,7 @@ import { askConfirm } from '@/components/ConfirmDialog';
 import { clipText } from '@/lib/clip-text';
 import VideoTrimmer from '@/components/VideoTrimmer';
 import StoryCreate, { type StoryMusic } from '@/components/StoryCreate';
-import { MAX_VIDEO_MB, MAX_VIDEO_SECONDS, SHRINK_OVER_MB, getVideoInfo, makeVideoPoster, shrinkVideo } from '@/lib/video';
+import { MAX_VIDEO_MB, MAX_VIDEO_SECONDS, getVideoInfo, makeVideoPoster, needsShrink, shrinkVideo } from '@/lib/video';
 
 // 스토리: 24시간 뒤 사라지는 사진 한 장 또는 짧은 영상(1분 이하) + 짧은 글.
 // 게시글(posts)에 is_story 표시로 저장 → 기도·공감·댓글·알림을 다른 게시글과 똑같이 씀.
@@ -369,7 +369,7 @@ export default function Stories({ posts, unavailable, openRequest, onOpenHandled
         const whole = trim.start < 0.3 && trim.end >= dur - 0.3;
         let video: Blob = draft.file;
         // 고른 구간만 잘라 다시 녹화(720p) — 전체를 올릴 때도 크면 줄임. 고른 길이만큼 걸림
-        if (!whole || draft.file.size > SHRINK_OVER_MB * 1024 * 1024) {
+        if (!whole || needsShrink(draft.file.size, dur)) {
           const job = videoJobRef.current;
           setVideoStatus(whole ? '영상 용량을 줄이는 중... 0%' : '고른 부분을 자르는 중... 0%');
           const out = await shrinkVideo(draft.file, r => { if (job === videoJobRef.current) setVideoStatus(`${whole ? '영상 용량을 줄이는 중' : '고른 부분을 자르는 중'}... ${Math.round(r * 100)}%`); }, () => job !== videoJobRef.current, whole ? undefined : trim).catch(() => null);

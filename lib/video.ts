@@ -53,6 +53,10 @@ export const makeVideoPoster = async (file: Blob): Promise<Blob | null> => {
 
 // 이 크기보다 큰 영상은 올리기 전에 줄인다 (볼 때마다 전송량이 나가므로)
 export const SHRINK_OVER_MB = 12;
+// 줄일 영상인지: 12MB 가 넘거나, 3MB 넘으면서 1초에 2.5Mbit 넘게 무거우면 (휴대폰 원본 1080p·4K 는 10~40Mbps 라
+// 짧은 영상도 12MB 안쪽으로 올라가 보는 사람 휴대폰에서 끊겼음 — 운영자 2026-11-30 '쇼폼이 너무 끊겨')
+export const needsShrink = (size: number, duration?: number) =>
+  size > SHRINK_OVER_MB * 1024 * 1024 || (!!duration && duration > 0 && size > 3 * 1024 * 1024 && (size * 8) / duration > 2_500_000);
 
 // 영상을 720p·약 1.5Mbps 로 다시 녹화해 줄인다 (영상 길이만큼 걸림, 1분 영상 → 약 12MB).
 // 화면은 캔버스로, 소리는 Web Audio 로 받아 녹화하므로 아이폰 사파리에서도 동작한다.
