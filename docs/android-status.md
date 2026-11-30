@@ -23,3 +23,4 @@
 ## 영상·사진 빠르게 (2026-11-30, 설정 전에는 예전대로)
 - 영상: Cloudflare Stream (`lib/stream.ts` 서버, `/api/stream`, `lib/stream-client.ts` 올리기, `lib/hls-video.ts` 틀기 — hls.js 1.5.20 CDN+SRI). Vercel 환경 변수 `CF_ACCOUNT_ID`·`CF_STREAM_TOKEN` 를 넣으면 켜짐. 예전 영상은 글 메뉴 '영상 가볍게 다시 올리기'(관리자)로 Stream 으로 옮김
 - 사진: Worker 에 내 도메인 연결 + `caches.default`(cloudflare/media-worker.js, 대시보드에 다시 붙여넣기). Vercel `NEXT_PUBLIC_MEDIA_URL` = 새 도메인, `NEXT_PUBLIC_MEDIA_OLD_URL` = 예전 workers.dev 주소 → 예전 주소 사진은 sw.js 가 새 주소로 받음
+- 설정 완료(2026-11-30): 도메인 catholicgram.net (Cloudflare 등록·자동 갱신), 사진 https://media.catholicgram.net, Stream Starter Bundle 월 5달러. workers.dev 주소는 예전 사진 때문에 끄지 말 것
