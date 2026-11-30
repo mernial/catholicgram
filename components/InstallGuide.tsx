@@ -13,7 +13,7 @@ type Kind = 'ios' | 'samsung' | 'chrome' | 'inapp' | 'other';
 const detect = (isIOS: boolean): Kind => {
   const ua = navigator.userAgent;
   if (isIOS) return 'ios';
-  if (/KAKAOTALK|NAVER\(inapp|NAVER|Line\/|FBAN|FBAV|Instagram|BAND\/|DaumApps|everytimeApp|; wv\)/i.test(ua)) return 'inapp';
+  if (!/CatholicgramApp\//.test(ua) && /KAKAOTALK|NAVER\(inapp|NAVER|Line\/|FBAN|FBAV|Instagram|BAND\/|DaumApps|everytimeApp|; wv\)/i.test(ua)) return 'inapp'; // 우리 Play 앱(웹뷰)은 빼고
   if (/SamsungBrowser/i.test(ua)) return 'samsung';
   if (/Chrome\//.test(ua) && !/Edg|OPR|Whale|Firefox/i.test(ua)) return 'chrome';
   return 'other';
