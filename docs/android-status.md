@@ -18,4 +18,4 @@
 ## Play 자동 올리기 (2026-11-30~)
 - `.github/workflows/android-release.yml` 을 Actions 에서 실행(track internal/production, version_name, notes) → 서명된 .aab → Play 업로드. 버전 코드 = 10 + 실행 번호
 - GitHub 비밀: `CG_SIGNING_KEY_B64`(signing.keystore base64) · `CG_SIGNING_INFO`(signing-key-info.txt 전체) · `PLAY_SERVICE_ACCOUNT_JSON`(말로 답장과 같은 서비스 계정, Play 에 가톨릭그램 출시 권한 줌) · `GOOGLE_SERVICES_JSON`
-- 첫 성공: 실행 4번 = 1.1.0 (코드 14) 내부 테스트 (2026-11-30). 프로덕션은 확인 뒤 track production 으로 다시 실행
+- 첫 성공: 실행 4번 = 1.1.0 (코드 14) 내부 테스트, 실행 5번 = 1.1.0 (코드 15) 프로덕션 (2026-11-30). 내부 테스트 테스터는 Play 의 '관리자' 목록(운영자만)
