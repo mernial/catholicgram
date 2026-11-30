@@ -8,7 +8,9 @@ export const IN_APP_UA = /KAKAOTALK|NAVER\(inapp|NAVER|Line\/|FBAN|FBAV|Instagra
 
 const isIPad = (ua: string) => /iPad/.test(ua) || (/Macintosh/.test(ua) && typeof navigator !== 'undefined' && navigator.maxTouchPoints > 1);
 
-export const inAppBrowser = () => typeof navigator !== 'undefined' && IN_APP_UA.test(navigator.userAgent);
+// Play 정식 앱(하이브리드, 2026-11-30~)도 안드로이드 웹뷰라 UA 에 '; wv)' 가 있지만 우리 앱이다 → 다른 앱 안의 창이 아님
+// (이걸 빼먹어 정식 앱 로그인 창에 '다른 앱 안의 창이라 로그인이 안 되어 있어요'가 떴음 — 교우 신고 2026-12-01)
+export const inAppBrowser = () => typeof navigator !== 'undefined' && IN_APP_UA.test(navigator.userAgent) && !/CatholicgramApp\//.test(navigator.userAgent);
 
 export function outsideHref(url: string): string | null {
   if (typeof window === 'undefined' || !inAppBrowser()) return null;
