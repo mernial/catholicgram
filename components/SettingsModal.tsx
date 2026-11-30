@@ -14,6 +14,7 @@ import { initial } from '@/lib/fancy-name';
 import BottomSheet from '@/components/BottomSheet';
 import { askConfirm } from '@/components/ConfirmDialog';
 import { appKind, appKindLabel, browserName } from '@/lib/app-kind';
+import { isNativeApp } from '@/lib/native-app';
 import { ALERT_SOUNDS, ALERT_SOUND_EVENT, alertSoundName, getAlertSoundChoice, previewAlertSound, setAlertSoundChoice } from '@/lib/alert-sound';
 import { readPushLog, formatPushLogTime, type PushLogEntry } from '@/lib/push-log';
 import { CURRENT_VERSION, CURRENT_NOTE, versionLabel, builtAtLabel, fetchLatestVersion, isNewerVersion, type AppVersion } from '@/lib/app-version';
@@ -83,11 +84,11 @@ export default function SettingsModal({ user, onClose, onUnblock, feastDay, onFe
   };
   // 알림 소리: 지금 고른 것('off' = 소리 없음), 휴대폰 알림 소리 바꾸는 법은 기기에 맞게
   const [sound, setSound] = useState('praise');
-  const [device, setDevice] = useState<{ ios: boolean; android: boolean; kind: string; browser: string }>({ ios: false, android: false, kind: 'browser', browser: '' });
+  const [device, setDevice] = useState<{ ios: boolean; android: boolean; kind: string; browser: string; native: boolean }>({ ios: false, android: false, kind: 'browser', browser: '', native: false });
   useEffect(() => {
     setSound(getAlertSoundChoice());
     const ua = navigator.userAgent;
-    setDevice({ ios: /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1), android: /Android/i.test(ua), kind: appKind(), browser: browserName() });
+    setDevice({ ios: /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1), android: /Android/i.test(ua), kind: appKind(), browser: browserName(), native: isNativeApp() });
     const sync = () => setSound(getAlertSoundChoice());
     window.addEventListener(ALERT_SOUND_EVENT, sync);
     return () => window.removeEventListener(ALERT_SOUND_EVENT, sync);
@@ -97,7 +98,9 @@ export default function SettingsModal({ user, onClose, onUnblock, feastDay, onFe
     setSound(key);
     if (key !== 'off') previewAlertSound(key);
     // 안드로이드: 여기서 고른 소리는 앱을 열어 둔 동안만 — 앱을 닫아 두었을 때 휴대폰 알림 소리는 휴대폰 설정에서 따로 (루비로사 건의 2026-11-03)
-    if (device.android && key !== 'off') toast(device.kind === 'play' && key !== 'praise'
+    // Play 정식 앱(1.1.0~)은 고른 소리를 휴대폰 알림에도 저절로 씀 (page.tsx callNative('sound'))
+    if (device.native) toast(key === 'off' ? '알림이 와도 소리 없이 떠요' : '앱을 닫아 두었을 때 오는 알림도 이 소리로 울려요', 2600);
+    else if (device.android && key !== 'off') toast(device.kind === 'play' && key !== 'praise'
       ? '앱을 열어 둔 동안 울려요 · 앱을 닫아 두었을 때는 휴대폰 알림 소리(처음엔 찬미예수님)가 울려요 — 아래에서 바꿔요'
       : '앱을 열어 둔 동안 울리는 소리예요', 3200);
   };
@@ -398,8 +401,8 @@ export default function SettingsModal({ user, onClose, onUnblock, feastDay, onFe
           </div>
         ) : view === 'sound' ? (
           <div key="sound" className="overflow-y-auto p-4 flex flex-col gap-3">
-            <p className="text-[0.9375rem] text-stone-600 leading-relaxed">앱을 <b>열어 둔 동안</b> 새 알림(댓글·메시지 등)이 오면 울리는 소리예요. 누르면 들어 볼 수 있어요.</p>
-            {device.kind === 'play' && (
+            <p className="text-[0.9375rem] text-stone-600 leading-relaxed">{device.native ? <>새 알림(댓글·메시지 등)이 오면 울리는 소리예요. 앱을 닫아 두었을 때도 이 소리로 울려요. 누르면 들어 볼 수 있어요.</> : <>앱을 <b>열어 둔 동안</b> 새 알림(댓글·메시지 등)이 오면 울리는 소리예요. 누르면 들어 볼 수 있어요.</>}</p>
+            {device.kind === 'play' && !device.native && (
               <p className="-mt-1 text-[0.875rem] text-amber-900 bg-amber-50 border border-amber-100 rounded-xl px-3 py-2 leading-relaxed">앱을 <b>닫아 두었을 때</b> 휴대폰 위쪽에 뜨는 알림은 따로 정해요. 처음엔 <b>찬미예수님</b>이 울려요 — 바꾸는 법은 맨 아래 📱 칸에 있어요.</p>
             )}
             <div className="flex flex-col gap-1.5" role="radiogroup" aria-label="알림 소리">
@@ -422,7 +425,9 @@ export default function SettingsModal({ user, onClose, onUnblock, feastDay, onFe
             {/* 앱을 닫아 두었을 때 휴대폰 위쪽에 뜨는 알림의 소리는 휴대폰이 정함 (웹 알림은 소리를 고를 수 없음) */}
             <div className="mt-1 p-3.5 rounded-2xl bg-sky-50 border border-sky-100 text-[0.875rem] text-sky-950 leading-relaxed">
               <p className="font-bold mb-1">📱 앱을 닫아 두었을 때의 알림 소리</p>
-              {device.ios ? (
+              {device.native ? (
+                <p>따로 할 일이 없어요. 위에서 고른 소리가 앱을 닫아 두었을 때 휴대폰 위쪽에 뜨는 알림에도 <b>저절로</b> 쓰여요. &lsquo;소리 없음&rsquo;을 고르면 소리 없이 알림만 떠요.</p>
+              ) : device.ios ? (
                 <p>아이폰·아이패드는 휴대폰 위쪽에 뜨는 알림의 소리를 고를 수 없어요(애플이 기본 소리만 쓰게 해 두었어요). 휴대폰 <b>설정 → 알림 → 가톨릭그램</b>에서 <b>사운드</b>를 켜고 끌 수만 있어요.</p>
               ) : device.android ? (
                 <>
