@@ -29,11 +29,18 @@ export async function POST(request: Request) {
   const { data: { user } } = await admin.auth.getUser(token);
   if (!user) return Response.json({ error: '로그인이 필요합니다.' }, { status: 401 });
 
-  const { kind, ext } = ((await request.json().catch(() => ({}))) ?? {}) as { kind?: string; ext?: string };
+  const { kind, ext, pair } = ((await request.json().catch(() => ({}))) ?? {}) as { kind?: string; ext?: string; pair?: boolean };
   const isAdmin = !!user.email && ADMIN_EMAILS.includes(user.email);
   if (!kind || !(KINDS.includes(kind) || (isAdmin && ADMIN_KINDS.includes(kind)))) return Response.json({ error: 'bad kind' }, { status: 400 });
   const cleanExt = (ext || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '');
   if (!(EXTS[kind] || IMAGE_EXTS).includes(cleanExt)) return Response.json({ error: '올릴 수 없는 파일 형식이에요.' }, { status: 400 });
+  // pair: 사진 원본(…_m.jpg) + 작은 칸용 사진(…_s.jpg) 두 장 (lib/thumb)
+  if (pair && cleanExt === 'jpg' && kind === 'posts') {
+    const base = newMediaKey(kind, user.id, 'jpg').replace(/\.jpg$/, '');
+    const key = `${base}_m.jpg`, thumbKey = `${base}_s.jpg`;
+    return Response.json({ enabled: true, key, uploadUrl: mediaUrl(key), token: mediaToken('PUT', key), publicUrl: mediaUrl(key),
+      thumb: { uploadUrl: mediaUrl(thumbKey), token: mediaToken('PUT', thumbKey) } });
+  }
   const key = newMediaKey(kind, user.id, cleanExt);
   return Response.json({ enabled: true, key, uploadUrl: mediaUrl(key), token: mediaToken('PUT', key), publicUrl: mediaUrl(key) });
 }

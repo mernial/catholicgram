@@ -52,6 +52,7 @@ export async function filesSafeToDelete(
     if (video && decodeURIComponent(video.split('?')[0]).split('/')[0] !== ownerId) continue;
     if (await usedElsewhere(admin, url, except)) continue;
     safe.push(url);
+    if (/_m\.jpg$/.test(url)) safe.push(url.replace(/_m\.jpg$/, '_s.jpg')); // 작은 칸용 사진도 함께 (lib/thumb)
   }
   return safe;
 }

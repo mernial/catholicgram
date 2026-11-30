@@ -1,6 +1,8 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import ThumbImg from '@/components/ThumbImg';
+import { hasThumb, thumbOf } from '@/lib/thumb';
 
 import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, Fragment } from 'react';
 import { supabase } from '@/lib/supabase';
@@ -68,7 +70,7 @@ import VideoEditor, { OverlayLayer, hasOverlays, type VideoOverlays } from '@/co
 import { MAX_VIDEO_MB, MAX_VIDEO_SECONDS, SHRINK_OVER_MB, getVideoInfo, makeVideoPoster, shrinkVideo } from '@/lib/video';
 import { type BgmTrack, BUILTIN_BGM, RETIRED_BGM, parsePostMusic, encodeBgm, uniqueTitles } from '@/lib/music';
 import { CC_BGM } from '@/lib/music-cc';
-import { PHOTO_OPTIONS, uploadMedia, uploadPhoto, PHOTO_ONLY_TEXT, VIDEO_ONLY_TEXT, isMediaOnlyText, isVideoUrl } from '@/lib/upload';
+import { PHOTO_OPTIONS, makeThumb, uploadMedia, uploadPhoto, PHOTO_ONLY_TEXT, VIDEO_ONLY_TEXT, isMediaOnlyText, isVideoUrl } from '@/lib/upload';
 import SponsorBanner from '@/components/SponsorBanner';
 import { FEED_BANNER_EVERY, type SponsorBannerData } from '@/lib/sponsor';
 import FeastDayPicker from '@/components/FeastDayPicker';
@@ -1087,6 +1089,32 @@ export default function Home() {
   }, [showAnon, user?.id]);
   // 영상 탭·태그됨은 필요할 때 따로 불러온다
   useEffect(() => { if (activeTab === 'reels') fetchVideoPosts(); }, [activeTab]);
+  // 사진 미리 받아 두기 (운영자 2026-11-30 '바로 뜨게'): 와이파이일 때만, 홈 글 40개의 사진(앞 3장)·작은 칸 사진·영상 그림을
+  // 화면에 나오기 전에 뒤에서 한 장씩 받아 둠 → 휴대폰 보관함(public/sw.js)에 들어가 넘기거나 탭을 바꾸면 바로 뜸. 모바일 데이터에서는 안 함
+  const prefetchedRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const conn = (navigator as Navigator & { connection?: { type?: string; saveData?: boolean } }).connection;
+    if (!conn || conn.saveData || !(conn.type === 'wifi' || conn.type === 'ethernet')) return;
+    const want: string[] = [];
+    for (const p of posts.slice(0, 40)) {
+      for (const u of (p.images || []).slice(0, 3)) { want.push(u); if (hasThumb(u)) want.push(thumbOf(u)); }
+      if (p.video_poster) want.push(p.video_poster);
+    }
+    const todo = want.filter(u => !prefetchedRef.current.has(u));
+    if (!todo.length) return;
+    let i = 0, stop = false;
+    const next = () => {
+      if (stop || i >= todo.length) return;
+      const u = todo[i++];
+      const img = new Image();
+      img.decoding = 'async';
+      img.onload = () => { prefetchedRef.current.add(u); setTimeout(next, 30); };
+      img.onerror = () => { prefetchedRef.current.add(u); setTimeout(next, 30); };
+      img.src = u;
+    };
+    const start = setTimeout(() => { next(); next(); }, 2500); // 첫 화면을 다 그린 뒤에, 두 줄로
+    return () => { stop = true; clearTimeout(start); };
+  }, [posts]);
   // 영상 탭에서 영상 아이콘을 한 번 더 누르면: 첫 영상(가장 최근)으로 올라가며 새로 불러오기 (홈처럼, 운영자: 영상 탭은 새로고침이 안 됐음)
   const reelsListRef = useRef<HTMLDivElement>(null);
   const [reelsRefreshing, setReelsRefreshing] = useState(false);
@@ -2311,7 +2339,7 @@ export default function Home() {
       const compressed = await imageCompression(file, PHOTO_OPTIONS);
       const fileName = `${Date.now()}_${Math.random().toString(36).substring(2, 9)}.jpg`;
       try {
-        uploadedUrls.push(await uploadMedia(compressed, { kind: 'posts', ext: 'jpg', contentType: 'image/jpeg', bucket: 'community-images', path: fileName }));
+        uploadedUrls.push(await uploadMedia(compressed, { kind: 'posts', ext: 'jpg', contentType: 'image/jpeg', bucket: 'community-images', path: fileName, thumb: await makeThumb(compressed) }));
       } catch { /* 이 사진만 건너뜀 */ }
     }
     // 숏폼 영상: 미리보기 이미지 + 영상 올리기 (영상은 내 폴더에)
@@ -2957,7 +2985,7 @@ export default function Home() {
         if (!ph.file) { urls.push(ph.url); continue; }
         try {
           const compressed = await imageCompression(ph.file, PHOTO_OPTIONS);
-          urls.push(await uploadMedia(compressed, { kind: 'posts', ext: 'jpg', contentType: 'image/jpeg', bucket: 'community-images', path: `${Date.now()}_${Math.random().toString(36).substring(2, 9)}.jpg` }));
+          urls.push(await uploadMedia(compressed, { kind: 'posts', ext: 'jpg', contentType: 'image/jpeg', bucket: 'community-images', path: `${Date.now()}_${Math.random().toString(36).substring(2, 9)}.jpg`, thumb: await makeThumb(compressed) }));
         } catch {
           setSavingEdit(false);
           alert('사진을 올리지 못했어요. 잠시 후 다시 시도해 주세요.');
@@ -6063,7 +6091,7 @@ export default function Home() {
                       ? <img loading="lazy" src={post.video_poster} alt="영상" className="w-full h-full object-cover" />
                       : <video src={`${post.video_url}#t=0.5`} muted playsInline preload="metadata" className="w-full h-full object-cover" />
                   ) : post.images && post.images.length > 0 ? (
-                    <img loading="lazy" src={post.images[0]} alt="사진" className="w-full h-full object-cover" />
+                    <ThumbImg src={post.images[0]} alt="사진" className="w-full h-full object-cover" />
                   ) : (
                     (() => {
                       const { text, stickers } = splitPostStickers(post.content);
@@ -7685,7 +7713,7 @@ export default function Home() {
                     </p>
                     </span>
                     {/* 그 글의 사진 (무슨 사진에 단 댓글인지) */}
-                    {n.post_image && <img loading="lazy" src={n.post_image} alt="" className="w-12 h-12 shrink-0 rounded-lg object-cover bg-stone-100" />}
+                    {n.post_image && <ThumbImg src={n.post_image} alt="" className="w-12 h-12 shrink-0 rounded-lg object-cover bg-stone-100" />}
                   </button>
                   </div>
                 ))
