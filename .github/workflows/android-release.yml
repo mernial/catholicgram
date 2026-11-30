@@ -1,0 +1,113 @@
+# 가톨릭그램 하이브리드 앱(android-app/) 정식 .aab 를 만들어 Google Play 에 자동으로 올린다 (운영자 2026-11-30 '자동으로 올리는 형태로')
+# 실행: Actions → android-release → Run workflow (Claude 가 대신 실행). track 기본은 internal(내부 테스트) — 확인 뒤 production 으로 한 번 더
+# 필요한 GitHub 비밀 (운영자가 넣음, 저장소 코드에는 들어가지 않음):
+#   CG_SIGNING_KEY_B64      : iCloud '가톨릭그램 관리자/signing.keystore' 를 base64 로 바꾼 글
+#   CG_SIGNING_INFO         : 같은 폴더 signing-key-info.txt 내용 전체 (Key alias / Key store password / Key password 줄)
+#   PLAY_SERVICE_ACCOUNT_JSON: Play Console 에 '가톨릭그램' 앱 권한을 준 서비스 계정 키 (말로 답장과 같은 키를 써도 됨)
+#   GOOGLE_SERVICES_JSON    : Firebase google-services.json (이미 있음)
+# 버전 코드 = 10 + 실행 번호 (Play 의 마지막 코드 3 보다 늘 큼), 버전 이름은 입력값
+name: android-release
+on:
+  workflow_dispatch:
+    inputs:
+      track:
+        description: 'Play 트랙 (internal=내부 테스트, production=모든 교우)'
+        required: true
+        default: internal
+        type: choice
+        options: [internal, production]
+      version_name:
+        description: '버전 이름'
+        required: true
+        default: '1.1.0'
+      notes:
+        description: '업데이트 내용 (Play 출시 노트, 한국어)'
+        required: false
+        default: '알림이 더 빠르고 정확해졌어요. 설정에서 고른 알림 소리가 그대로 울려요.'
+permissions:
+  contents: read
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      PLAY_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: 서명 키·Firebase 준비 (값은 화면에 나오지 않음)
+        env:
+          KEY_B64: ${{ secrets.CG_SIGNING_KEY_B64 }}
+          INFO: ${{ secrets.CG_SIGNING_INFO }}
+          GS: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          [ -n "$KEY_B64" ] || { echo '::error::CG_SIGNING_KEY_B64 비밀이 없어요'; exit 1; }
+          [ -n "$INFO" ] || { echo '::error::CG_SIGNING_INFO 비밀이 없어요'; exit 1; }
+          printf '%s' "$GS" | grep -q '"project_info"' || { echo '::error::GOOGLE_SERVICES_JSON 이 google-services.json 이 아니에요'; exit 1; }
+          printf '%s' "$KEY_B64" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/cg.keystore"
+          printf '%s' "$GS" > android-app/app/google-services.json
+          field() { printf '%s\n' "$INFO" | grep -i "^$1:" | head -1 | sed 's/^[^:]*:[[:space:]]*//' | tr -d '\r'; }
+          ALIAS="$(field 'Key alias')"; KSP="$(field 'Key store password')"; KP="$(field 'Key password')"
+          [ -n "$KSP" ] || { echo '::error::CG_SIGNING_INFO 에 Key store password 줄이 없어요'; exit 1; }
+          echo "::add-mask::$KSP"; echo "::add-mask::${KP:-$KSP}"
+          {
+            echo "CG_KEYSTORE=$RUNNER_TEMP/cg.keystore"
+            echo "CG_KEY_ALIAS=${ALIAS:-my-key-alias}"
+            echo "CG_KEYSTORE_PASSWORD=$KSP"
+            echo "CG_KEY_PASSWORD=${KP:-$KSP}"
+          } >> "$GITHUB_ENV"
+          echo "서명 키 준비됨 (별칭 ${ALIAS:-my-key-alias})"
+      - name: 정식 앱(.aab) 만들기
+        working-directory: android-app
+        env:
+          VNAME: ${{ inputs.version_name }}
+        run: |
+          chmod +x gradlew
+          CODE=$((10 + GITHUB_RUN_NUMBER))
+          echo "버전 $VNAME (코드 $CODE)"
+          ./gradlew --no-daemon bundleRelease -PversionCode=$CODE -PversionName="$VNAME" > build.log 2>&1 || { grep -v '^\s*at ' build.log | tail -n 60; exit 1; }
+          grep -E "BUILD SUCCESSFUL" build.log
+          ls -la app/build/outputs/bundle/release/
+      - name: 서명 확인 (Play 업로드 키와 같은지)
+        run: |
+          keytool -printcert -jarfile android-app/app/build/outputs/bundle/release/app-release.aab | grep -E "SHA256:" | head -1 || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: catholicgram-release-aab
+          path: android-app/app/build/outputs/bundle/release/app-release.aab
+          retention-days: 30
+      - name: 출시 노트
+        env:
+          NOTES: ${{ inputs.notes }}
+        run: |
+          mkdir -p whatsnew
+          python3 -c 'import os; open("whatsnew/whatsnew-ko-KR","w").write(os.environ["NOTES"][:450])'
+      - name: Play 서비스 계정 키 정리
+        if: ${{ env.PLAY_JSON != '' }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          data = json.loads(os.environ["PLAY_JSON"].strip(), strict=False)
+          path = os.path.join(os.environ["RUNNER_TEMP"], "play.json")
+          json.dump(data, open(path, "w"))
+          print("서비스 계정:", data.get("client_email"))
+          PY
+      - name: Google Play 에 올리기
+        if: ${{ env.PLAY_JSON != '' }}
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJson: ${{ runner.temp }}/play.json
+          packageName: com.catholicgram.android
+          releaseFiles: android-app/app/build/outputs/bundle/release/app-release.aab
+          track: ${{ inputs.track }}
+          status: completed
+          whatsNewDirectory: whatsnew
+      - name: Play 키가 없을 때
+        if: ${{ env.PLAY_JSON == '' }}
+        run: echo '::warning::PLAY_SERVICE_ACCOUNT_JSON 이 없어 Play 에는 올리지 않았어요. Artifacts 의 .aab 를 Play Console 에 직접 올릴 수 있어요.'
