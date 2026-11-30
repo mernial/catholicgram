@@ -435,6 +435,7 @@ export default function Home() {
   const [storageBlocked, setStorageBlocked] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isStandalone, setIsStandalone] = useState(true); // 확인 전에는 배너를 숨김
+  const [inNativeApp, setInNativeApp] = useState(false); // Play 정식 앱(하이브리드) 안인지
   const [isIOS, setIsIOS] = useState(false);
   const [installBannerDismissed, setInstallBannerDismissed] = useState(true);
   const [showInstallGuide, setShowInstallGuide] = useState(false);
@@ -806,6 +807,7 @@ export default function Home() {
     const nav = navigator as Navigator & { standalone?: boolean };
     // 안드로이드 앱(하이브리드, lib/native-app)도 설치한 앱이라 '홈 화면에 추가' 안내를 띄우지 않음
     setIsStandalone(window.matchMedia('(display-mode: standalone)').matches || nav.standalone === true || isNativeApp());
+    setInNativeApp(isNativeApp());
     setIsIOS(/iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
     setInstallBannerDismissed(storageGet('installBannerDismissed') === '1');
     const onBeforeInstallPrompt = (e: Event) => {
@@ -7568,8 +7570,9 @@ export default function Home() {
               <h2 className="font-bold text-stone-900 shrink-0 mr-auto">알림</h2>
               {/* 소리 켜기·끄기와 휴대폰 알림 받기를 나란히 (운영자 요청) — 같은 높이의 칸, 좁은 화면(360px)에서도 한 줄 */}
               <div className="flex items-center justify-end gap-1 flex-wrap min-w-0">
-                {/* 알림 소리 켜기·끄기도 밀기 단추로 (운영자 요청) — 휴대폰 알림 칸과 같은 모양 */}
-                <div className="h-8 pl-1 pr-1 rounded-lg border border-stone-200 text-xs text-stone-600 inline-flex items-center gap-0.5 shrink-0">
+                {/* 알림 소리 켜기·끄기도 밀기 단추로 (운영자 요청) — 휴대폰 알림 칸과 같은 모양
+                    Play 정식 앱은 소리를 설정 → 알림 소리에서 고르고 휴대폰과 저절로 이어지므로 숨김 (운영자 2026-11-30). 예전에 꺼 둔 사람만 다시 켜도록 꺼져 있을 때는 보임 */}
+                {(!inNativeApp || !alertSoundOn) && <div className="h-8 pl-1 pr-1 rounded-lg border border-stone-200 text-xs text-stone-600 inline-flex items-center gap-0.5 shrink-0">
                   {/* '소리'를 누르면 설정 → 알림 소리 (여러 가지 소리 중 고르기) */}
                   <button type="button" onClick={() => { setShowNotifications(false); setSettingsView('sound'); setShowSettings(true); }}
                     className="h-full pl-1 pr-0.5 inline-flex items-center gap-1" aria-label="알림 소리 고르기">
@@ -7577,10 +7580,12 @@ export default function Home() {
                     <span>소리</span><span className="text-stone-400 -ml-0.5" aria-hidden="true">›</span>
                   </button>
                   <Switch size="sm" label="알림 소리" on={alertSoundOn} onChange={next => { if (next !== alertSoundOn) toggleAlertSound(); }} />
-                </div>
+                </div>}
                 {(pushStatus === 'on' || pushStatus === 'off') && (() => {
                   const paused = pushStatus === 'on' && !!pushPausedUntil;
                   const shownOn = pushWant ?? (pushStatus === 'on' && !paused);
+                  // Play 정식 앱: 알림이 잘 켜져 있으면 칸을 숨김 (끄고 켜기는 휴대폰 설정) — 꺼졌거나 잠시 꺼 둔 때만 보여 다시 켜게
+                  if (inNativeApp && pushStatus === 'on' && !paused && !pushBusy) return null;
                   return (
                     <div className="h-8 pl-1 pr-1 rounded-lg border border-stone-200 text-xs text-stone-600 inline-flex items-center gap-0.5 shrink-0">
                       {/* 글자를 누르면 끄기 고르기(1시간·내일 아침까지·끄기·진동만) — 휴대폰 알림 받기 자체는 늘 켜 둠 (운영자 2026-11-14) */}
