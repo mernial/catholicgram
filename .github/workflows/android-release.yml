@@ -52,9 +52,18 @@ jobs:
           printf '%s' "$GS" | grep -q '"project_info"' || { echo '::error::GOOGLE_SERVICES_JSON 이 google-services.json 이 아니에요'; exit 1; }
           printf '%s' "$KEY_B64" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/cg.keystore"
           printf '%s' "$GS" > android-app/app/google-services.json
-          field() { printf '%s\n' "$INFO" | grep -i "^$1:" | head -1 | sed 's/^[^:]*:[[:space:]]*//' | tr -d '\r'; }
-          ALIAS="$(field 'Key alias')"; KSP="$(field 'Key store password')"; KP="$(field 'Key password')"
-          [ -n "$KSP" ] || { echo '::error::CG_SIGNING_INFO 에 Key store password 줄이 없어요'; exit 1; }
+          # 한 줄 꼴 '이름: 값' — 이름은 영어·한국어 여러 꼴을 받음 (값은 화면에 안 나옴)
+          pick() { printf '%s\n' "$INFO" | tr -d '\r' | grep -iE "$1" | head -1 | sed -E 's/^[^:=]*[:=][[:space:]]*//; s/[[:space:]]+$//'; }
+          ALIAS="$(pick '^[[:space:]]*(key[ _-]?)?alias|별칭')"
+          KSP="$(pick '^[[:space:]]*(key[ _-]?store|store|keystore)[ _-]?pass|저장소[[:space:]]*비밀번호')"
+          KP="$(pick '^[[:space:]]*key[ _-]?pass|^[[:space:]]*키[[:space:]]*비밀번호')"
+          if [ -z "$KSP" ]; then
+            echo "::error::CG_SIGNING_INFO 에서 키 저장소 비밀번호 줄을 못 찾았어요"
+            echo "줄 수: $(printf '%s\n' "$INFO" | grep -c .)"
+            printf '%s' "$INFO" | grep -q 'pbcopy\|find ' && echo "::error::비밀 칸에 명령어 글자가 들어가 있어요 (터미널에서 실행한 결과를 넣어야 해요)"
+            echo "줄 이름들 (값은 숨김):"; printf '%s\n' "$INFO" | tr -d '\r' | grep . | awk '{ i=index($0,":"); if(!i) i=index($0,"="); if(i) print "  " substr($0,1,i-1) ": (숨김)"; else print "  (이름 없는 줄)" }' | cut -c1-50
+            exit 1
+          fi
           echo "::add-mask::$KSP"; echo "::add-mask::${KP:-$KSP}"
           {
             echo "CG_KEYSTORE=$RUNNER_TEMP/cg.keystore"
@@ -63,6 +72,7 @@ jobs:
             echo "CG_KEY_PASSWORD=${KP:-$KSP}"
           } >> "$GITHUB_ENV"
           echo "서명 키 준비됨 (별칭 ${ALIAS:-my-key-alias})"
+          keytool -list -keystore "$RUNNER_TEMP/cg.keystore" -storepass "$KSP" 2>&1 | grep -iE "entry|SHA-256|SHA256|error|keytool" || true
       - name: 정식 앱(.aab) 만들기
         working-directory: android-app
         env:
