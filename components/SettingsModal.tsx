@@ -423,11 +423,10 @@ export default function SettingsModal({ user, onClose, onUnblock, feastDay, onFe
               })}
             </div>
             {/* 앱을 닫아 두었을 때 휴대폰 위쪽에 뜨는 알림의 소리는 휴대폰이 정함 (웹 알림은 소리를 고를 수 없음) */}
+            {!device.native && (
             <div className="mt-1 p-3.5 rounded-2xl bg-sky-50 border border-sky-100 text-[0.875rem] text-sky-950 leading-relaxed">
               <p className="font-bold mb-1">📱 앱을 닫아 두었을 때의 알림 소리</p>
-              {device.native ? (
-                <p>따로 할 일이 없어요. 위에서 고른 소리가 앱을 닫아 두었을 때 휴대폰 위쪽에 뜨는 알림에도 <b>저절로</b> 쓰여요. &lsquo;소리 없음&rsquo;을 고르면 소리 없이 알림만 떠요.</p>
-              ) : device.ios ? (
+              {device.ios ? (
                 <p>아이폰·아이패드는 휴대폰 위쪽에 뜨는 알림의 소리를 고를 수 없어요(애플이 기본 소리만 쓰게 해 두었어요). 휴대폰 <b>설정 → 알림 → 가톨릭그램</b>에서 <b>사운드</b>를 켜고 끌 수만 있어요.</p>
               ) : device.android ? (
                 <>
@@ -478,6 +477,7 @@ export default function SettingsModal({ user, onClose, onUnblock, feastDay, onFe
                 <p>컴퓨터에서는 컴퓨터의 알림 설정(윈도우 설정 → 시스템 → 알림, 맥 시스템 설정 → 알림)에서 브라우저 알림 소리를 켜고 끌 수 있어요.</p>
               )}
             </div>
+            )}
           </div>
         ) : view === 'feast' ? (
           <div key="feast" className="overflow-y-auto p-4 flex flex-col gap-3">
