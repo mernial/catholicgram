@@ -5,6 +5,16 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { APP_PACKAGES, saveAppLogin } from '@/lib/app-login';
+import { APP_COOKIE, APP_COOKIE_MAX_AGE, encodeAppCookie } from '@/lib/app-login-shared';
+
+// PKCE: 로그인 끝(/auth/signin-complete?code=…)을 서버(proxy.ts)가 이 값으로 바꿔 앱에 바로 넘김
+const b64url = (b: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+async function pkcePair() {
+  const verifier = b64url(crypto.getRandomValues(new Uint8Array(48)));
+  const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+  return { verifier, challenge };
+}
+const setAppCookie = (value: string) => { document.cookie = `${APP_COOKIE}=${value}; Path=/; Max-Age=${APP_COOKIE_MAX_AGE}; Secure; SameSite=Lax`; };
 
 const NAMES: Record<string, string> = { kakao: '카카오', google: 'Google', naver: '네이버' };
 
@@ -28,9 +38,24 @@ export default function AppLogin() {
       const prev = data.session ? { access_token: data.session.access_token, refresh_token: data.session.refresh_token } : null;
       saveAppLogin({ pkg, state, at: Date.now(), prev });
       if (provider === 'naver') {
+        setAppCookie(encodeAppCookie({ pkg, state })); // 네이버 콜백이 서버에서 바로 앱으로 넘김
         window.location.replace(switchAccount ? '/api/auth/naver/start?switch=1' : '/api/auth/naver/start');
         return;
       }
+      // 카카오·구글: PKCE 로 시작 → 끝에서 서버가 로그인을 받아 앱을 바로 엶 (사람이 단추를 누르지 않아도)
+      try {
+        const { verifier, challenge } = await pkcePair();
+        setAppCookie(encodeAppCookie({ pkg, state, v: verifier }));
+        const u = new URL(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/auth/v1/authorize`);
+        u.searchParams.set('provider', provider);
+        u.searchParams.set('redirect_to', `${window.location.origin}/auth/signin-complete`);
+        if (provider === 'google') u.searchParams.set('prompt', 'select_account');
+        else if (switchAccount) u.searchParams.set('prompt', 'login');
+        u.searchParams.set('code_challenge', challenge);
+        u.searchParams.set('code_challenge_method', 's256');
+        window.location.replace(u.toString());
+        return;
+      } catch { /* 이 크롬이 못 하면 예전 방법으로 */ }
       const queryParams = provider === 'google' ? { prompt: 'select_account' } : switchAccount ? { prompt: 'login' } : undefined;
       const { data: d, error: e } = await supabase.auth.signInWithOAuth({
         provider: provider as 'kakao' | 'google',

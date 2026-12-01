@@ -19,6 +19,9 @@ export default function SignInComplete() {
       return;
     }
 
+    // 앱 로그인을 서버(proxy.ts)가 마무리하지 못했을 때
+    if (params.get('app_failed')) { try { localStorage.removeItem('cgAppLogin'); } catch { /* 무시 */ } setTimeout(() => setAppFailed(true), 0); return; }
+
     const appLogin = readAppLogin();
     if (appLogin) {
       let done = false;

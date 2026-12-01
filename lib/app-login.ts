@@ -4,9 +4,10 @@
 // 크롬에 원래 있던 로그인(예전 홈 화면 앱·Play 앱이 쓰던 것)은 넘겨준 뒤 그대로 되돌려 둔다 (한 로그인을 두 곳이 같이 쓰지 않게).
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
+import { APP_PACKAGES, appHandoffUrl } from '@/lib/app-login-shared';
+export { APP_PACKAGES };
 
 export const APP_LOGIN_KEY = 'cgAppLogin';
-export const APP_PACKAGES = ['com.catholicgram.android', 'com.catholicgram.android.dev'];
 const MAX_AGE = 20 * 60 * 1000;
 
 export type AppLogin = { pkg: string; state: string; at: number; prev: { access_token: string; refresh_token: string } | null };
@@ -25,15 +26,7 @@ export function saveAppLogin(v: AppLogin) {
 
 /** 로그인을 앱에 넘길 주소 (그 패키지의 앱만 열림) */
 export function handoffUrl(login: AppLogin, session: Session): string {
-  const hash = new URLSearchParams({
-    access_token: session.access_token,
-    refresh_token: session.refresh_token,
-    expires_in: String(session.expires_in ?? 3600),
-    expires_at: String(session.expires_at ?? Math.floor(Date.now() / 1000) + 3600),
-    token_type: session.token_type || 'bearer',
-    type: 'app',
-  }).toString();
-  return `intent://auth#Intent;scheme=catholicgram;package=${login.pkg};S.cg_state=${encodeURIComponent(login.state)};S.cg_hash=${encodeURIComponent(hash)};end`;
+  return appHandoffUrl(login.pkg, login.state, session);
 }
 
 /** 앱에 넘길 주소를 만들고, 크롬의 로그인은 원래대로 (없었으면 이 창에서만 로그아웃) */
