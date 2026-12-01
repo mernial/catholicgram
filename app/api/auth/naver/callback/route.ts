@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import { appHandoffUrl, clearAppCookie, readAppCookie } from '@/lib/app-login-shared';
+import { NAVER_APP_PENDING, appHandoffUrl, clearAppCookie, readAppCookie, validAppNaverState } from '@/lib/app-login-shared';
 
 // 네이버 로그인 완료: 네이버 회원 정보를 확인한 뒤 Supabase 계정에 로그인시킨다.
 // - 네이버 회원마다 고정된 내부 이메일(naver-<네이버ID>@naver.catholicgram.app)로 계정을 만들어
@@ -22,7 +22,12 @@ export async function GET(request: Request) {
   if (url.searchParams.get('error')) return fail(origin, 'naver_cancelled');
 
   const savedState = request.headers.get('cookie')?.match(/(?:^|;\s*)naver_state=([^;]+)/)?.[1];
-  if (!code || !state || !savedState || state !== savedState) return fail(origin, 'naver_state');
+  // 보통은 같은 브라우저의 쿠키와 견줌. 앱(웹뷰)이 콜백 주소를 직접 받은 경우엔 쿠키가 없으므로
+  // 서버가 서명한 앱용 state + 웹뷰가 네이버 단추를 누를 때 심은 쿠키(10분)로 확인 (lib/app-login-shared)
+  const cookieOk = !!savedState && state === savedState;
+  const appPending = new RegExp(`(?:^|;\\s*)${NAVER_APP_PENDING}=1`).test(request.headers.get('cookie') || '');
+  const appOk = !cookieOk && !!state && appPending && await validAppNaverState(state, process.env.NAVER_CLIENT_SECRET || '');
+  if (!code || !state || !(cookieOk || appOk)) return fail(origin, 'naver_state');
 
   const clientId = process.env.NAVER_CLIENT_ID;
   const clientSecret = process.env.NAVER_CLIENT_SECRET;
@@ -88,11 +93,8 @@ export async function GET(request: Request) {
     // 못 바꾸면 예전처럼 링크로 (화면의 '돌아가기' 단추)
   }
 
-  return new Response(null, {
-    status: 302,
-    headers: {
-      Location: link.properties.action_link,
-      'Set-Cookie': 'naver_state=; Path=/api/auth/naver; Max-Age=0',
-    },
-  });
+  const h = new Headers({ Location: link.properties.action_link });
+  h.append('Set-Cookie', 'naver_state=; Path=/api/auth/naver; Max-Age=0');
+  h.append('Set-Cookie', `${NAVER_APP_PENDING}=; Path=/api/auth/naver; Max-Age=0; Secure; SameSite=Lax`);
+  return new Response(null, { status: 302, headers: h });
 }

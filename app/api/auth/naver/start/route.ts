@@ -1,3 +1,5 @@
+import { makeAppNaverState, readAppCookie } from '@/lib/app-login-shared';
+
 // 네이버 로그인 시작: 네이버 로그인 화면으로 보낸다.
 // (Supabase 는 네이버를 기본 지원하지 않아 서버에서 직접 연동한다 → callback/route.ts)
 
@@ -7,7 +9,8 @@ export async function GET(request: Request) {
   if (!clientId || !process.env.NAVER_CLIENT_SECRET) {
     return Response.redirect(`${origin}/?login_error=naver_not_configured`, 302);
   }
-  const state = crypto.randomUUID();
+  // 안드로이드 앱이 연 크롬 창(cg_app 쿠키)이면 서명한 state — 콜백이 앱(웹뷰)으로 넘어가 쿠키가 없어도 확인할 수 있게 (lib/app-login-shared)
+  const state = readAppCookie(request.headers.get('cookie')) ? await makeAppNaverState(process.env.NAVER_CLIENT_SECRET) : crypto.randomUUID();
   const authorize = new URL('https://nid.naver.com/oauth2.0/authorize');
   authorize.searchParams.set('response_type', 'code');
   authorize.searchParams.set('client_id', clientId);
