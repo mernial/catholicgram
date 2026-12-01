@@ -855,6 +855,12 @@ export default function Home() {
     (['pointerdown', 'touchend', 'click'] as const).forEach(ev => window.addEventListener(ev, unlock, { once: true }));
 
     pendingLinkHandler = (url: string) => {
+      // 로그인 끝 주소(/auth/signin-complete#…): 안드로이드가 이 주소를 크롬 대신 앱에 바로 넘겨줌(앱이 사이트 주소를 맡음) →
+      // 화면 안 이동으로는 로그인 정보가 버려져 다시 로그인 창이 떴음(교우 신고 2026-12-01). 그 페이지를 통째로 열어 로그인을 받게 한다
+      try {
+        const u = new URL(url, window.location.origin);
+        if (u.origin === window.location.origin && u.pathname.startsWith('/auth/')) { window.location.href = u.href; return; }
+      } catch { /* 무시 */ }
       if (!claimLink(url)) return; // 방금 연 목적지
       const link = deepLinkFromSearch(new URL(url, window.location.origin).search);
       if (link) setDeepLink(link);
