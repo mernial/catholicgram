@@ -45,3 +45,23 @@ export function appHandoffUrl(pkg: string, state: string, t: Tokens): string {
   }).toString();
   return `intent://auth#Intent;scheme=catholicgram;package=${pkg};S.cg_state=${encodeURIComponent(state)};S.cg_hash=${encodeURIComponent(hash)};end`;
 }
+
+// ---- 네이버: 앱이 네이버 콜백 주소를 직접 받는 경우 (2026-12-01) ----
+// 앱이 사이트 주소 전체를 맡아서, 네이버가 돌려보낸 /api/auth/naver/callback 을 안드로이드가 크롬 대신 앱(웹뷰)에 넘길 수 있다.
+// 웹뷰에는 크롬의 naver_state 쿠키가 없으므로: 앱 로그인으로 시작한 state 는 서버가 서명해 두고('a.시각.무작위.서명'),
+// 웹뷰가 네이버 단추를 누를 때 심어 둔 쿠키(NAVER_APP_PENDING, 10분)가 있을 때만 쿠키 없는 콜백을 받아 준다.
+export const NAVER_APP_PENDING = 'naver_app_pending';
+const hex = (b: ArrayBuffer) => Array.from(new Uint8Array(b), x => x.toString(16).padStart(2, '0')).join('');
+async function sign(text: string, secret: string) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return hex(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(text))).slice(0, 40);
+}
+export async function makeAppNaverState(secret: string) {
+  const body = `a.${Date.now()}.${crypto.randomUUID().replace(/-/g, '')}`;
+  return `${body}.${await sign(body, secret)}`;
+}
+export async function validAppNaverState(state: string, secret: string) {
+  const m = state.match(/^(a\.(\d{13})\.[a-f0-9]{32})\.([a-f0-9]{40})$/);
+  if (!m || Date.now() - Number(m[2]) > 10 * 60 * 1000 || Date.now() < Number(m[2]) - 60_000) return false;
+  return (await sign(m[1], secret)) === m[3];
+}

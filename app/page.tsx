@@ -859,7 +859,7 @@ export default function Home() {
       // 화면 안 이동으로는 로그인 정보가 버려져 다시 로그인 창이 떴음(교우 신고 2026-12-01). 그 페이지를 통째로 열어 로그인을 받게 한다
       try {
         const u = new URL(url, window.location.origin);
-        if (u.origin === window.location.origin && u.pathname.startsWith('/auth/')) { window.location.href = u.href; return; }
+        if (u.origin === window.location.origin && (u.pathname.startsWith('/auth/') || u.pathname.startsWith('/api/auth/'))) { window.location.href = u.href; return; } // 네이버 콜백도
       } catch { /* 무시 */ }
       if (!claimLink(url)) return; // 방금 연 목적지
       const link = deepLinkFromSearch(new URL(url, window.location.origin).search);
@@ -7862,7 +7862,7 @@ export default function Home() {
               </button>
               <a
                 href={switchingAccount ? '/api/auth/naver/start?switch=1' : '/api/auth/naver/start'}
-                onClick={e => { if (isNativeApp()) { e.preventDefault(); appLogin('naver'); } }}
+                onClick={e => { if (isNativeApp()) { e.preventDefault(); document.cookie = 'naver_app_pending=1; Path=/api/auth/naver; Max-Age=600; Secure; SameSite=Lax'; /* 네이버 콜백이 이 앱으로 넘어올 때 확인용 (lib/app-login-shared) */ appLogin('naver'); } }}
                 className="w-full flex items-center justify-center gap-3 bg-[#03C75A] text-white py-3 rounded-xl text-sm font-semibold hover:bg-[#02b350] transition-colors"
               >
                 <span className="w-5 h-5 flex items-center justify-center font-black text-base leading-none">N</span>
