@@ -105,6 +105,7 @@ import { setBackLayerHost, hasBackLayer, popBackLayer, useBackLayer } from '@/li
 import { useSelectScope } from '@/lib/select-scope';
 import { callNative, exposeNativeHooks, isNativeApp, nativeLogin, nativeShare, onNative } from '@/lib/native-app';
 import { FCM_PREFIX } from '@/lib/fcm-shared';
+import { installNativePhotoMenu } from '@/lib/native-photo-menu';
 import { syncNativeBars } from '@/lib/theme';
 import { renderPostTextCard } from '@/lib/post-text-card';
 import { pendingNotes, hiddenNotesKey } from '@/lib/update-notes';
@@ -867,6 +868,7 @@ export default function Home() {
     };
     // 안드로이드 앱: 알림·공유 링크를 눌러 앱이 이미 떠 있으면 새로 불러오지 않고 이 함수로 그 화면을 연다 (lib/native-app)
     exposeNativeHooks(url => pendingLinkHandler?.(url));
+    installNativePhotoMenu(); // 정식 앱: 글 사진을 꾹 누르면 저장 (lib/native-photo-menu)
     syncNativeBars(); // 앱의 시계 줄·아래 막대 색을 화면 색에 맞춤
     linkLog('start', `${window.location.search || '(주소 없음)'} 마지막화면=${storageGet('activeTab') || ''}`);
     const touchMark = () => { lastTouchAt = Date.now(); };
