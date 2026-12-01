@@ -7,13 +7,7 @@ import { supabase } from '@/lib/supabase';
 import { APP_PACKAGES, saveAppLogin } from '@/lib/app-login';
 import { APP_COOKIE, APP_COOKIE_MAX_AGE, encodeAppCookie } from '@/lib/app-login-shared';
 
-// PKCE: 로그인 끝(/auth/signin-complete?code=…)을 서버(proxy.ts)가 이 값으로 바꿔 앱에 바로 넘김
-const b64url = (b: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-async function pkcePair() {
-  const verifier = b64url(crypto.getRandomValues(new Uint8Array(48)));
-  const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
-  return { verifier, challenge };
-}
+// 네이버: 콜백(서버)이 이 쿠키를 보고 로그인을 바로 앱으로 넘김 (lib/app-login-shared)
 const setAppCookie = (value: string) => { document.cookie = `${APP_COOKIE}=${value}; Path=/; Max-Age=${APP_COOKIE_MAX_AGE}; Secure; SameSite=Lax`; };
 
 const NAMES: Record<string, string> = { kakao: '카카오', google: 'Google', naver: '네이버' };
@@ -42,20 +36,8 @@ export default function AppLogin() {
         window.location.replace(switchAccount ? '/api/auth/naver/start?switch=1' : '/api/auth/naver/start');
         return;
       }
-      // 카카오·구글: PKCE 로 시작 → 끝에서 서버가 로그인을 받아 앱을 바로 엶 (사람이 단추를 누르지 않아도)
-      try {
-        const { verifier, challenge } = await pkcePair();
-        setAppCookie(encodeAppCookie({ pkg, state, v: verifier }));
-        const u = new URL(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/auth/v1/authorize`);
-        u.searchParams.set('provider', provider);
-        u.searchParams.set('redirect_to', `${window.location.origin}/auth/signin-complete`);
-        if (provider === 'google') u.searchParams.set('prompt', 'select_account');
-        else if (switchAccount) u.searchParams.set('prompt', 'login');
-        u.searchParams.set('code_challenge', challenge);
-        u.searchParams.set('code_challenge_method', 's256');
-        window.location.replace(u.toString());
-        return;
-      } catch { /* 이 크롬이 못 하면 예전 방법으로 */ }
+      // 카카오·구글: 로그인 정보가 주소 끝(#)에 붙어 돌아온다. 안드로이드가 그 주소를 앱에 바로 넘기면 앱이 받아 로그인하고(page.tsx pendingLinkHandler),
+      // 크롬에 남으면 signin-complete 가 앱으로 넘긴다. (PKCE 로 바꿨더니 앱이 받은 주소에 로그인 비밀값이 없어 실패 — 2026-12-01 되돌림)
       const queryParams = provider === 'google' ? { prompt: 'select_account' } : switchAccount ? { prompt: 'login' } : undefined;
       const { data: d, error: e } = await supabase.auth.signInWithOAuth({
         provider: provider as 'kakao' | 'google',
