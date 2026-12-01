@@ -69,10 +69,12 @@ export default function SignInComplete() {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-4 bg-stone-50 p-6 text-center">
         {appHandoff ? (
+          // 크롬은 사람이 누르지 않으면 앱을 열어 주지 않을 때가 많아(휴대폰마다 다름) 이 단추를 꼭 누르게 크게 (교우 신고 2026-12-01 '구글로 로그인이 안 돼요')
           <>
-            <p className="text-stone-800 font-bold text-lg">로그인했어요</p>
-            <a href={appHandoff} className="px-6 py-3.5 rounded-2xl bg-stone-900 text-white text-base font-bold">가톨릭그램 앱으로 돌아가기</a>
-            <p className="text-stone-500 text-sm">앱이 저절로 열리지 않으면 위 단추를 눌러 주세요</p>
+            <p className="text-stone-900 font-bold text-xl">거의 다 됐어요!</p>
+            <p className="text-stone-700 text-[1.0625rem] leading-relaxed">아래 <b>초록 단추를 눌러야</b><br />가톨릭그램 앱에 로그인돼요.</p>
+            <a href={appHandoff} className="w-full max-w-xs px-6 py-5 rounded-2xl bg-emerald-600 text-white text-[1.25rem] font-bold shadow-lg animate-pulse">👉 가톨릭그램으로 돌아가기</a>
+            <p className="text-stone-500 text-sm">이 창을 그냥 닫으면 로그인되지 않아요</p>
           </>
         ) : (
           <>
