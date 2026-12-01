@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { appHandoffUrl, clearAppCookie, readAppCookie } from '@/lib/app-login-shared';
 
 // 네이버 로그인 완료: 네이버 회원 정보를 확인한 뒤 Supabase 계정에 로그인시킨다.
 // - 네이버 회원마다 고정된 내부 이메일(naver-<네이버ID>@naver.catholicgram.app)로 계정을 만들어
@@ -66,6 +67,25 @@ export async function GET(request: Request) {
   // 이미 가입한 교우: 네이버가 생일을 새로 알려 주면 로그인 정보에 적어 둔다
   if (naver.birthday && link.user && link.user.user_metadata?.birthday !== naver.birthday) {
     await admin.auth.admin.updateUserById(link.user.id, { user_metadata: { ...link.user.user_metadata, birthday: naver.birthday } }).catch(() => {});
+  }
+
+  // 안드로이드 앱이 연 크롬 창이면(lib/app-login-shared): 일회용 링크를 서버에서 바로 로그인으로 바꿔 302 로 앱을 연다
+  // (네이버 화면에서 누른 것에 이어진 이동이라 크롬이 앱을 열어 줌 — 2026-12-01)
+  const app = readAppCookie(request.headers.get('cookie'));
+  if (app && link.properties.hashed_token) {
+    const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
+    const vr = await fetch(`${supabaseUrl}/auth/v1/verify`, {
+      method: 'POST', headers: { apikey: anon, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 'magiclink', token_hash: link.properties.hashed_token }), cache: 'no-store',
+    }).catch(() => null);
+    const sess = vr?.ok ? await vr.json().catch(() => null) as { access_token?: string; refresh_token?: string; expires_in?: number; expires_at?: number; token_type?: string } | null : null;
+    if (sess?.access_token && sess.refresh_token) {
+      const h = new Headers({ Location: appHandoffUrl(app.pkg, app.state, sess as { access_token: string; refresh_token: string }), 'Cache-Control': 'no-store' });
+      h.append('Set-Cookie', 'naver_state=; Path=/api/auth/naver; Max-Age=0');
+      h.append('Set-Cookie', clearAppCookie);
+      return new Response(null, { status: 302, headers: h });
+    }
+    // 못 바꾸면 예전처럼 링크로 (화면의 '돌아가기' 단추)
   }
 
   return new Response(null, {
