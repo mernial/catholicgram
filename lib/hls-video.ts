@@ -54,8 +54,9 @@ export function useVideoSource(ref: RefObject<HTMLVideoElement | null>, src: str
     loadHls().then(Hls => {
       if (dead) return;
       if (!Hls || !Hls.isSupported()) { v.src = src; return; } // 마지막 수단: 휴대폰이 직접
-      // abrEwmaDefaultEstimate: 처음 화질을 고를 때 짐작하는 인터넷 속도(3Mbps) — 너무 낮으면 흐린 화질로 시작했다가 곧 바꾸면서 한 번 멈칫함
-      hls = new Hls({ capLevelToPlayerSize: true, maxBufferLength: 15, backBufferLength: 10, startFragPrefetch: true, abrEwmaDefaultEstimate: 3_000_000 });
+      // 처음엔 작은 화질 조각으로 빨리 시작하고(1Mbps 로 짐작 → 약 480p) 곧 알맞은 화질로 올림 (운영자 2026-12-06 '처음 영상이 느려요' —
+      // 3Mbps 로 짐작하니 첫 조각이 커서 시작이 늦었음)
+      hls = new Hls({ capLevelToPlayerSize: true, maxBufferLength: 15, backBufferLength: 10, startFragPrefetch: true, abrEwmaDefaultEstimate: 1_000_000 });
       hls.on(Hls.Events.ERROR, (_e, d) => {
         if (!d?.fatal || !hls) return;
         if (d.type === 'mediaError') hls.recoverMediaError(); else hls.startLoad();
@@ -69,3 +70,23 @@ export function useVideoSource(ref: RefObject<HTMLVideoElement | null>, src: str
 
 /** <video src=…> 에 넣을 값: HLS 는 useVideoSource 가 붙이므로 비워 둠 */
 export const plainSrc = (src: string, suffix = '') => (isHls(src) ? undefined : `${src}${suffix}`);
+
+/** 앱을 연 뒤 한가할 때 미리: 재생 프로그램(hls.js)을 받아 두고 영상 서버에 길을 열어 둠 → 첫 영상을 누르면 바로 시작
+ *  (예전엔 첫 영상을 누를 때에야 약 400KB 프로그램을 받아서 첫 영상만 늦었음). 아이폰·맥 사파리는 필요 없음 */
+let warmed = false;
+export function warmUpVideo(sampleUrl?: string | null) {
+  if (warmed || typeof window === 'undefined') return;
+  warmed = true;
+  const go = () => {
+    try {
+      const host = sampleUrl && isHls(sampleUrl) ? new URL(sampleUrl).origin : null;
+      for (const origin of [host, 'https://cdn.jsdelivr.net'].filter(Boolean) as string[]) {
+        const l = document.createElement('link'); l.rel = 'preconnect'; l.href = origin; l.crossOrigin = 'anonymous'; document.head.appendChild(l);
+      }
+    } catch { /* 무시 */ }
+    const v = document.createElement('video');
+    if (!nativeHls(v)) void loadHls();
+  };
+  const ric = (window as unknown as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => void }).requestIdleCallback;
+  if (ric) ric(go, { timeout: 4000 }); else setTimeout(go, 2500);
+}

@@ -106,6 +106,7 @@ import { useSelectScope } from '@/lib/select-scope';
 import { callNative, exposeNativeHooks, isNativeApp, nativeLogin, nativeShare, onNative } from '@/lib/native-app';
 import { FCM_PREFIX } from '@/lib/fcm-shared';
 import { installNativePhotoMenu } from '@/lib/native-photo-menu';
+import { warmUpVideo } from '@/lib/hls-video';
 import { syncNativeBars } from '@/lib/theme';
 import { renderPostTextCard } from '@/lib/post-text-card';
 import { pendingNotes, hiddenNotesKey } from '@/lib/update-notes';
@@ -2301,6 +2302,11 @@ export default function Home() {
 
   // 스토리 (24시간 안, 게시글에 is_story 표시)
   const [storyPosts, setStoryPosts] = useState<Post[]>([]);
+  // Stream 영상 준비: 글 중에 Stream 영상이 하나라도 있으면, 한가할 때 재생 프로그램을 미리 받아 둠 (lib/hls-video warmUpVideo)
+  useEffect(() => {
+    const v = posts.find(p => p.video_url && /\.m3u8(?=[?#]|$)/.test(p.video_url));
+    if (v) warmUpVideo(v.video_url);
+  }, [posts]);
   // 내가 누른 기도·공감 (누른 버튼은 색이 채워져 보임)
   // 예전엔 내가 누른 것을 한꺼번에(limit 2000) 받았는데, 서버가 한 번에 1000줄까지만 돌려줘서 많이 누른 교우는
   // 이미 누른 글이 안 누른 것처럼 보이고, 다시 눌러도 숫자가 안 바뀌었음 (루비로사 신고 2026-12-04)
