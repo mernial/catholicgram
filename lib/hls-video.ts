@@ -54,7 +54,8 @@ export function useVideoSource(ref: RefObject<HTMLVideoElement | null>, src: str
     loadHls().then(Hls => {
       if (dead) return;
       if (!Hls || !Hls.isSupported()) { v.src = src; return; } // 마지막 수단: 휴대폰이 직접
-      hls = new Hls({ capLevelToPlayerSize: true, maxBufferLength: 15, startFragPrefetch: true });
+      // abrEwmaDefaultEstimate: 처음 화질을 고를 때 짐작하는 인터넷 속도(3Mbps) — 너무 낮으면 흐린 화질로 시작했다가 곧 바꾸면서 한 번 멈칫함
+      hls = new Hls({ capLevelToPlayerSize: true, maxBufferLength: 15, backBufferLength: 10, startFragPrefetch: true, abrEwmaDefaultEstimate: 3_000_000 });
       hls.on(Hls.Events.ERROR, (_e, d) => {
         if (!d?.fatal || !hls) return;
         if (d.type === 'mediaError') hls.recoverMediaError(); else hls.startLoad();
