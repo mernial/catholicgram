@@ -51,7 +51,8 @@ export default function ReelVideo({ src, poster, overlays, muted, onToggleMute, 
     const onScreen = new IntersectionObserver(([entry]) => {
       const on = entry.intersectionRatio >= 0.6;
       setVisible(on);
-      if (on) { video.currentTime = 0; start(video); } else video.pause();
+      // 처음부터 다시: 이미 본 영상만 (막 붙이는 중인 Stream 영상을 0초로 되감으면 받던 것을 버리고 다시 받아 한 번 멈칫했음 — 루비로사 2026-12-06)
+      if (on) { if (video.currentTime > 0.3) video.currentTime = 0; start(video); } else video.pause();
     }, { threshold: [0, 0.6, 1] });
     // 위아래 한 화면 안에 들어오면 미리 받아 둔다
     const nearScreen = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) setNear(true); }, { rootMargin: '100% 0px 100% 0px' });
