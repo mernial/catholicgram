@@ -13,8 +13,8 @@ const HLS_CDNS = [
 
 export const isHls = (url?: string | null) => !!url && /\.m3u8(?=[?#]|$)/i.test(url);
 
-type HlsInstance = { loadSource(src: string): void; attachMedia(v: HTMLMediaElement): void; destroy(): void; on(ev: string, fn: (e: unknown, d: { fatal?: boolean; type?: string }) => void): void; recoverMediaError(): void; startLoad(): void };
-type HlsCtor = { new (cfg?: Record<string, unknown>): HlsInstance; isSupported(): boolean; Events: { ERROR: string } };
+type HlsInstance = { levels: { height?: number; bitrate?: number }[]; startLevel: number; loadSource(src: string): void; attachMedia(v: HTMLMediaElement): void; destroy(): void; on(ev: string, fn: (e: unknown, d: { fatal?: boolean; type?: string; levels?: { height?: number }[] }) => void): void; recoverMediaError(): void; startLoad(): void };
+type HlsCtor = { new (cfg?: Record<string, unknown>): HlsInstance; isSupported(): boolean; Events: { ERROR: string; MANIFEST_PARSED: string; FRAG_BUFFERED: string } };
 
 let loading: Promise<HlsCtor | null> | null = null;
 function loadScript(src: string): Promise<boolean> {
@@ -51,20 +51,48 @@ export function useVideoSource(ref: RefObject<HTMLVideoElement | null>, src: str
     if (nativeHls(v)) { v.src = src; return; }
     let hls: HlsInstance | null = null;
     let dead = false;
+    const cleanups: (() => void)[] = [];
     loadHls().then(Hls => {
       if (dead) return;
       if (!Hls || !Hls.isSupported()) { v.src = src; return; } // 마지막 수단: 휴대폰이 직접
-      // 처음엔 작은 화질 조각으로 빨리 시작하고(1Mbps 로 짐작 → 약 480p) 곧 알맞은 화질로 올림 (운영자 2026-12-06 '처음 영상이 느려요' —
-      // 3Mbps 로 짐작하니 첫 조각이 커서 시작이 늦었음)
-      hls = new Hls({ capLevelToPlayerSize: true, maxBufferLength: 15, backBufferLength: 10, startFragPrefetch: true, abrEwmaDefaultEstimate: 1_000_000 });
-      hls.on(Hls.Events.ERROR, (_e, d) => {
-        if (!d?.fatal || !hls) return;
-        if (d.type === 'mediaError') hls.recoverMediaError(); else hls.startLoad();
+      // 높은 화질로 시작 + 끊김 없이 (운영자 2026-12-06 '낮은 화질로 시작하지 말고 높은 화질로, 그래도 끊기지 않게'):
+      //  - 화면 크기에 맞는 가장 높은 화질부터 받음 (capLevelToPlayerSize: 휴대폰 화면보다 큰 화질은 받지 않음)
+      //  - 재생은 앞으로 2.5초 이상 받아 둔 뒤에 시작 (그 전엔 표지 그림이 보임) → 시작하자마자 멈칫하지 않음
+      //  - 넉넉히 30초까지 미리 받음. 인터넷이 정말 느려지면 멈추는 대신 화질을 잠시 낮춤(그대로 둠)
+      hls = new Hls({ capLevelToPlayerSize: true, maxBufferLength: 30, backBufferLength: 10, startFragPrefetch: true, abrEwmaDefaultEstimate: 8_000_000, abrBandWidthFactor: 0.9 });
+      const h = hls;
+      h.on(Hls.Events.MANIFEST_PARSED, (_e, d) => {
+        const n = d?.levels?.length ?? h.levels.length;
+        if (n > 0) h.startLevel = n - 1; // 가장 높은 화질(화면 크기로 잘림)부터
+      });
+      // 2.5초 받아 둘 때까지 재생을 미룸: 그사이 play() 를 부르면 기억해 두었다가 준비되면 틂
+      const realPlay = v.play.bind(v);
+      let ready = false, wanted = false;
+      const holdPlay = () => { wanted = true; return Promise.resolve(); };
+      (v as HTMLVideoElement & { play: () => Promise<void> }).play = holdPlay;
+      // 기다리는 동안 화면 밖으로 나가 멈춤(pause)을 부르면 '틀어 달라'를 취소
+      const realPause = v.pause.bind(v);
+      const holdPause = () => { wanted = false; realPause(); };
+      v.pause = holdPause;
+      const release = () => {
+        if (ready || dead) return;
+        if (v.pause === holdPause) v.pause = realPause;
+        ready = true;
+        if (v.play === holdPlay) (v as HTMLVideoElement & { play: () => Promise<void> }).play = realPlay;
+        if (wanted) realPlay().catch(() => { v.muted = true; realPlay().catch(() => {}); });
+      };
+      const ahead = () => { try { for (let k = 0; k < v.buffered.length; k++) if (v.buffered.start(k) <= v.currentTime + 0.1 && v.buffered.end(k) > v.currentTime) return v.buffered.end(k) - v.currentTime; } catch { /* 무시 */ } return 0; };
+      h.on(Hls.Events.FRAG_BUFFERED, () => { if (!ready && (ahead() >= 2.5 || (v.duration && ahead() >= v.duration - v.currentTime - 0.2))) release(); });
+      setTimeout(release, 6000); // 아주 느린 인터넷이면 6초 뒤엔 그냥 시작
+      cleanups.push(() => { if (v.play === holdPlay) (v as HTMLVideoElement & { play: () => Promise<void> }).play = realPlay; if (v.pause === holdPause) v.pause = realPause; });
+      h.on(Hls.Events.ERROR, (_e, d) => {
+        if (!d?.fatal) return;
+        if (d.type === 'mediaError') h.recoverMediaError(); else h.startLoad();
       });
       hls.loadSource(src);
       hls.attachMedia(v);
     });
-    return () => { dead = true; hls?.destroy(); };
+    return () => { dead = true; cleanups.forEach(f => f()); hls?.destroy(); };
   }, [ref, src, enabled]);
 }
 
