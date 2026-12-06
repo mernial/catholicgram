@@ -43,7 +43,7 @@ export default function PostVideo({ src, poster, overlays, hasMusic, musicTitle,
       if (shownRef.current) video.play().catch(() => {});
       else video.pause();
     }, { threshold: [0, 0.6, 1] });
-    const nearObs = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) setNear(true); }, { rootMargin: '800px 0px' });
+    const nearObs = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) setNear(true); }, { rootMargin: '1500px 0px' });
     observer.observe(video);
     nearObs.observe(video);
     return () => { observer.disconnect(); nearObs.disconnect(); };

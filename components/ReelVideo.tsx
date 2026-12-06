@@ -55,7 +55,7 @@ export default function ReelVideo({ src, poster, overlays, muted, onToggleMute, 
       if (on) { if (video.currentTime > 0.3) video.currentTime = 0; start(video); } else video.pause();
     }, { threshold: [0, 0.6, 1] });
     // 위아래 한 화면 안에 들어오면 미리 받아 둔다
-    const nearScreen = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) setNear(true); }, { rootMargin: '100% 0px 100% 0px' });
+    const nearScreen = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) setNear(true); }, { rootMargin: '200% 0px 200% 0px' });
     onScreen.observe(video);
     nearScreen.observe(video);
     return () => { onScreen.disconnect(); nearScreen.disconnect(); };
