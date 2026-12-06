@@ -2215,12 +2215,6 @@ export default function Home() {
     setShowSettings(false);
   };
 
-  // 내가 누른 기도·공감 (누른 버튼은 색이 채워져 보임)
-  useEffect(() => {
-    if (!user?.id) { setMyPostReactions(new Set()); return; }
-    supabase.from('post_reactions').select('post_id, reaction_type').eq('user_id', user.id).limit(2000)
-      .then(({ data }) => setMyPostReactions(new Set((data || []).map(r => `${r.post_id}:${r.reaction_type}`))));
-  }, [user?.id, posts.length]);
 
   // --- 글 목록: 한꺼번에 다 받지 않고 필요한 만큼만 (전송량 절약) ---
   // 받아 온 글은 posts 한곳에 모아 두고(홈·내 공간·영상·탐색이 함께 씀), 홈은 최근 글부터 30개씩 더 불러온다.
@@ -2307,6 +2301,35 @@ export default function Home() {
 
   // 스토리 (24시간 안, 게시글에 is_story 표시)
   const [storyPosts, setStoryPosts] = useState<Post[]>([]);
+  // 내가 누른 기도·공감 (누른 버튼은 색이 채워져 보임)
+  // 예전엔 내가 누른 것을 한꺼번에(limit 2000) 받았는데, 서버가 한 번에 1000줄까지만 돌려줘서 많이 누른 교우는
+  // 이미 누른 글이 안 누른 것처럼 보이고, 다시 눌러도 숫자가 안 바뀌었음 (루비로사 신고 2026-12-04)
+  // → 화면에 불러온 글의 것만 200개씩 나눠서 받는다 (이미 확인한 글은 다시 묻지 않음)
+  const reactionCheckedRef = useRef<{ uid: string | null; ids: Set<string> }>({ uid: null, ids: new Set() });
+  useEffect(() => {
+    if (!user?.id) { reactionCheckedRef.current = { uid: null, ids: new Set() }; setMyPostReactions(new Set()); return; }
+    if (reactionCheckedRef.current.uid !== user.id) { reactionCheckedRef.current = { uid: user.id, ids: new Set() }; setMyPostReactions(new Set()); }
+    const checked = reactionCheckedRef.current.ids;
+    const ids = Array.from(new Set([...posts, ...storyPosts].map(p => p.id))).filter(id => !checked.has(id));
+    if (!ids.length) return;
+    ids.forEach(id => checked.add(id));
+    const uid = user.id;
+    for (let i = 0; i < ids.length; i += 200) {
+      const chunk = ids.slice(i, i + 200);
+      supabase.from('post_reactions').select('post_id, reaction_type').eq('user_id', uid).in('post_id', chunk)
+        .then(({ data, error }) => {
+          if (reactionCheckedRef.current.uid !== uid) return;
+          if (error) { chunk.forEach(id => checked.delete(id)); return; } // 다음에 다시
+          const got = (data || []).map(r => `${r.post_id}:${r.reaction_type}`);
+          setMyPostReactions(prev => {
+            const next = new Set(prev);
+            chunk.forEach(id => { if (!reactingRef.current.has(`${id}:pray`)) next.delete(`${id}:pray`); if (!reactingRef.current.has(`${id}:like`)) next.delete(`${id}:like`); });
+            got.forEach(k => { if (!reactingRef.current.has(k)) next.add(k); });
+            return next;
+          });
+        }, () => chunk.forEach(id => checked.delete(id)));
+    }
+  }, [user?.id, posts, storyPosts]); // eslint-disable-line react-hooks/exhaustive-deps
   const [storyBusy, setStoryBusy] = useState(false); // 스토리 만드는 중 (components/Stories onBusyChange)
   const [storiesUnavailable, setStoriesUnavailable] = useState(false);
   const [storyOpenRequest, setStoryOpenRequest] = useState<string | null>(null);
@@ -3098,6 +3121,8 @@ export default function Home() {
       let error: { message: string } | null = null;
       if (!had && !existing) ({ error } = await supabase.from('post_reactions').insert({ post_id: postId, user_id: user.id, reaction_type: type }));
       else if (had && existing) ({ error } = await supabase.from('post_reactions').delete().eq('id', existing.id));
+      // 화면이 서버와 달랐으면(이미 눌렀는데 안 누른 것처럼 보였음): 숫자를 올리지 않고 서버 상태(눌림)로만 맞춤
+      else if (!had && existing) bump(-1);
       if (error) { setMine(had); bump(had ? 1 : -1); return; }
       wrote = true;
       // 숫자는 DB 가 센 값으로 맞춤 (supabase/security-hardening.sql)
