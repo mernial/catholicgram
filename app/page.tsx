@@ -2758,6 +2758,9 @@ export default function Home() {
     document.addEventListener('visibilitychange', onVis);
     return () => document.removeEventListener('visibilitychange', onVis);
   }, []);
+  // 배경음악 고르는 창을 열면 지금 흐르는 공간 음악을 멈춤 — 다른 곡을 미리 듣기가 어려웠음 (루비로사 건의 2026-12-07)
+  // (글·스토리 음악 고르기, 음악 보관함도 마찬가지)
+  useEffect(() => { if (showProfileMusicPicker || showMusicPicker || showMusicLibrary) stopProfileMusic(); }, [showProfileMusicPicker, showMusicPicker, showMusicLibrary]); // eslint-disable-line react-hooks/exhaustive-deps
   const saveProfileMusic = async (track: BgmTrack | null) => {
     if (!user) return false;
     const value = track ? encodeBgm(track.id) : null;
