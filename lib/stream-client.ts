@@ -15,7 +15,7 @@ async function call(body: object) {
   const { data: { session } } = await supabase.auth.getSession();
   const res = await fetch('/api/stream', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token}` }, body: JSON.stringify(body) });
   const json = await res.json().catch(() => ({}));
-  if (!res.ok || json.error) throw new Error(json.error || `stream ${res.status}`);
+  if (!res.ok || json.error) throw new Error(`앱 서버 ${res.status}: ${json.error || (res.status === 403 ? '보안 확인에 막힘' : '오류')}`);
   return json;
 }
 
@@ -24,8 +24,8 @@ function putFile(url: string, file: Blob, onPct: (p: number) => void): Promise<v
     const xhr = new XMLHttpRequest();
     xhr.open('POST', url);
     xhr.upload.onprogress = e => { if (e.lengthComputable) onPct(Math.round((e.loaded / e.total) * 100)); };
-    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(`upload ${xhr.status}`)));
-    xhr.onerror = () => reject(new Error('upload network'));
+    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(`영상 서버가 받지 않음 ${xhr.status} ${(xhr.responseText || '').slice(0, 100)}`)));
+    xhr.onerror = () => reject(new Error('영상 서버로 보내다 인터넷이 끊김'));
     const form = new FormData();
     form.append('file', file, 'video.mp4');
     xhr.send(form);

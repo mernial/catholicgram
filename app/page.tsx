@@ -2414,7 +2414,7 @@ export default function Home() {
           ? '영상 기능을 준비 중이에요. (관리자: supabase/videos.sql 실행 필요)'
           : /size|large|exceed|413/i.test(msg)
             ? `영상이 너무 커요. ${MAX_VIDEO_MB}MB 이하로 줄여서 올려주세요.`
-            : '영상을 올리지 못했어요. 잠시 후 다시 시도해주세요.');
+            : `영상을 올리지 못했어요. 잠시 후 다시 시도해주세요.\n\n(이유: ${(msg || '알 수 없음').slice(0, 160)})`); // 원인을 알 수 있게 (운영자 2026-12-13 '영상이 안 올라가')
         setLoading(false);
         return;
       }

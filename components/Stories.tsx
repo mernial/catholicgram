@@ -388,7 +388,7 @@ export default function Stories({ posts, unavailable, openRequest, onOpenHandled
           videoUrl = await uploadMedia(video, { kind: 'videos', ext, contentType: type, bucket: 'post-videos', path: `${me.id}/story_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.${ext}` });
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
-          alert(/size|large|exceed|413/i.test(msg) ? `영상이 너무 커요. ${MAX_VIDEO_MB}MB 이하로 줄여서 올려주세요.` : '영상을 올리지 못했어요. 잠시 후 다시 시도해 주세요.');
+          alert(/size|large|exceed|413/i.test(msg) ? `영상이 너무 커요. ${MAX_VIDEO_MB}MB 이하로 줄여서 올려주세요.` : `영상을 올리지 못했어요. 잠시 후 다시 시도해 주세요.\n\n(이유: ${(msg || '알 수 없음').slice(0, 160)})`);
           return;
         } finally { setVideoStatus(''); }
         media = { images: [], video_url: videoUrl, video_poster: posterUrl };
