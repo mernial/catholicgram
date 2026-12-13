@@ -421,9 +421,11 @@ export default function Stories({ posts, unavailable, openRequest, onOpenHandled
       }
       await onPosted();
       setOpenMineAfterPost(true);
-    } catch {
+    } catch (err) {
       setVideoStatus('');
-      alert(draft.video ? '영상을 올리지 못했어요. 잠시 후 다시 시도해 주세요.' : '사진을 올리지 못했어요. 잠시 후 다시 시도해 주세요.');
+      // 원인을 알 수 있게 이유를 붙임 (운영자 2026-12-13 '영상이 안 올라가 — 다시 시도하라고만 떠')
+      const why = (err instanceof Error ? err.message : String(err || '')).slice(0, 160) || '알 수 없음';
+      alert(`${draft.video ? '영상' : '사진'}을 올리지 못했어요. 잠시 후 다시 시도해 주세요.\n\n(이유: ${why})`);
     } finally {
       setPosting(false);
     }
