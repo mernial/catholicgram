@@ -3,8 +3,9 @@
 // 환경 변수 (Vercel): CF_ACCOUNT_ID = Cloudflare 계정 ID, CF_STREAM_TOKEN = 'Stream 편집' 권한 API 토큰
 // 영상 주소는 https://customer-…cloudflarestream.com/<uid>/manifest/video.m3u8 (글의 video_url 에 그대로 저장)
 
-const account = () => process.env.CF_ACCOUNT_ID || '';
-const token = () => process.env.CF_STREAM_TOKEN || '';
+// 계정 ID 칸에 주소 뒷부분(예: '…/media/transformations')이나 빈칸이 같이 들어가도 32자리 ID 만 씀 (2026-12-13 영상이 안 올라가던 원인 의심)
+const account = () => (process.env.CF_ACCOUNT_ID || '').match(/[a-f0-9]{32}/i)?.[0] || '';
+const token = () => (process.env.CF_STREAM_TOKEN || '').trim();
 export const streamEnabled = () => !!(account() && token());
 
 type StreamVideo = {
@@ -60,6 +61,7 @@ export async function streamHealth() {
       })),
     };
   } catch (e) {
-    return { keyOk: false, error: e instanceof Error ? e.message : String(e) };
+    const raw = process.env.CF_ACCOUNT_ID || '';
+    return { keyOk: false, error: e instanceof Error ? e.message : String(e), accountIdLooksOk: /^[a-f0-9]{32}$/i.test(raw.trim()), accountIdLength: raw.length };
   }
 }
