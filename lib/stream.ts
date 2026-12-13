@@ -23,7 +23,7 @@ async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     cache: 'no-store',
   });
   const json = await res.json().catch(() => ({})) as { success?: boolean; result?: T; errors?: { message?: string }[] };
-  if (!res.ok || !json.success) throw new Error(json.errors?.[0]?.message || `Stream ${res.status}`);
+  if (!res.ok || !json.success) throw new Error(json.errors?.[0]?.message ? `${json.errors[0].message} (${(json.errors[0] as { code?: number }).code ?? res.status})` : `Stream ${res.status} ${JSON.stringify(json).slice(0, 160)}`);
   return json.result as T;
 }
 
