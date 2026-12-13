@@ -14,7 +14,12 @@ const EXTS: Record<string, string[]> = {
   bgm: ['mp3', 'm4a', 'aac', 'wav', 'ogg', 'oga'],
 };
 
-export async function GET() {
+export async function GET(request: Request) {
+  // ?check=1 : 사진·영상 저장소(Worker)가 응답하는지 (점검용, 운영자 2026-12-13)
+  if (new URL(request.url).searchParams.get('check') === '1' && mediaEnabled()) {
+    const r = await fetch(mediaUrl(''), { cache: 'no-store' }).then(async res => ({ status: res.status, body: (await res.text()).slice(0, 80) })).catch(e => ({ status: 0, body: String(e).slice(0, 80) }));
+    return Response.json({ enabled: true, worker: r }, { headers: { 'Cache-Control': 'no-store' } });
+  }
   return Response.json({ enabled: mediaEnabled() });
 }
 

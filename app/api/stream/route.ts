@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { ADMIN_EMAILS } from '@/lib/admin';
-import { copyToStream, createDirectUpload, streamEnabled, streamInfo, streamUidFromUrl } from '@/lib/stream';
+import { copyToStream, createDirectUpload, streamEnabled, streamHealth, streamInfo, streamUidFromUrl } from '@/lib/stream';
 import { mediaKeyFromUrl } from '@/lib/media-server';
 
 // Cloudflare Stream (영상) — lib/stream
@@ -9,7 +9,11 @@ import { mediaKeyFromUrl } from '@/lib/media-server';
 // POST { action: 'status', uid } → { ready, hls, pct, error } : 올린 영상이 볼 준비가 됐는지 (내 영상만)
 // POST { action: 'migrate', id } (관리자) → 예전 영상 글 하나를 Stream 으로 옮김
 
-export async function GET() {
+export async function GET(request: Request) {
+  // ?check=1 : 열쇠가 맞는지·최근 올린 영상 상태 (점검용, 주소·주인은 보이지 않음)
+  if (new URL(request.url).searchParams.get('check') === '1') {
+    return Response.json({ enabled: streamEnabled(), ...(streamEnabled() ? await streamHealth() : {}) }, { headers: { 'Cache-Control': 'no-store' } });
+  }
   return Response.json({ enabled: streamEnabled() });
 }
 

@@ -45,3 +45,21 @@ export const copyToStream = (url: string, owner: string) =>
 // Stream 영상 주소 → uid (우리 영상 주소가 아니면 null)
 const STREAM_URL = /^https:\/\/(?:customer-[a-z0-9]+\.cloudflarestream\.com|videodelivery\.net)\/([a-f0-9]{32})\//;
 export const streamUidFromUrl = (url: string | null | undefined) => (url ? url.match(STREAM_URL)?.[1] ?? null : null);
+
+/** 점검용 (운영자 2026-12-13 '영상이 안 올라가'): 열쇠가 맞는지 + 최근 올린 영상들의 상태만 (주소·주인 등은 빼고) */
+export async function streamHealth() {
+  try {
+    const list = await api<StreamVideo[]>('?limit=10');
+    return {
+      keyOk: true,
+      recent: list.map(v => ({
+        state: v.status?.state || null,
+        ready: !!v.readyToStream,
+        error: (v.status as { errorReasonCode?: string } | undefined)?.errorReasonCode || null,
+        created: (v as { created?: string }).created || null,
+      })),
+    };
+  } catch (e) {
+    return { keyOk: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
