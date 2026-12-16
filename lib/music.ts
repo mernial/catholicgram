@@ -69,6 +69,11 @@ export function uniqueTitles(tracks: BgmTrack[], prefer?: string | null): BgmTra
 }
 
 export const BUILTIN_BGM: BgmTrack[] = [
+  // 운영자 새 곡 넷 (2026-12-16, Suno mp3 를 다시 압축하지 않고 꼬리표만 지움: ffmpeg -map 0:a -c copy -map_metadata -1)
+  { id: 'builtin-merry-christmas-you-and-me', title: '메리 크리스마스, 너와 나', artist: '가톨릭그램', url: '/bgm/merry-christmas-you-and-me.mp3', mood: 'joyful', season: 'christmas' },
+  { id: 'builtin-lords-love-beside-me', title: '주님 사랑 내 곁에', artist: '가톨릭그램', url: '/bgm/lords-love-beside-me.mp3', mood: 'tender' },
+  { id: 'builtin-warm-afternoon', title: '따뜻한 오후', artist: '가톨릭그램', url: '/bgm/warm-afternoon.mp3', mood: 'calm' },
+  { id: 'builtin-warm-sip', title: '따뜻한 한 모금', artist: '가톨릭그램', url: '/bgm/warm-sip.mp3', mood: 'calm' },
   { id: 'builtin-warm-felt-piano', title: 'Warm Felt Piano', artist: '가톨릭그램', url: '/bgm/warm-felt-piano.mp3', mood: 'calm' },
   { id: 'builtin-tranilla', title: 'Tranilla', artist: '가톨릭그램', url: '/bgm/tranilla.mp3', mood: 'calm' },
   { id: 'builtin-quiet-piano', title: 'Quiet Piano', artist: '가톨릭그램', url: '/bgm/quiet-piano.mp3', mood: 'calm' },
