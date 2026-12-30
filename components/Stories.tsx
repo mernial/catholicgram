@@ -520,16 +520,21 @@ export default function Stories({ posts, unavailable, openRequest, onOpenHandled
           <div className="fixed inset-0 z-[90] bg-black flex justify-center">
             <div className="relative w-full max-w-xl h-full select-none"
               onPointerDown={() => setPaused(true)} onPointerUp={() => setPaused(false)} onPointerCancel={() => setPaused(false)}>
+              {/* 한마디가 있으면 사진·영상과 글을 한 묶음으로: 위 이름 줄과 아래 단추 사이 가운데에 사진 → 간격 → 글
+                  (예전엔 글을 화면 아래에 따로 얹어, 사진이 길면 사진 아래쪽과 글 첫 줄이 겹쳤음 — 루비로사 2026-12-22) */}
+              <div data-story-body className={current.caption ? 'absolute inset-x-0 top-[calc(4.25rem+env(safe-area-inset-top))] bottom-[calc(5.75rem+env(safe-area-inset-bottom))] flex flex-col items-center justify-center gap-4' : 'absolute inset-0'}>
               {current.video_url ? (
                 <video key={current.id} ref={v => { storyVideoRef.current = v; }} src={current.video_url} poster={current.image_url || undefined} playsInline preload="auto"
                   onLoadedData={e => { if (!pausedRef.current) startVideo(e.currentTarget); }}
                   onTimeUpdate={e => { const v = e.currentTarget; if (v.duration) setProgress(Math.min(1, v.currentTime / v.duration)); }}
                   onEnded={() => step(1)}
-                  className="absolute inset-0 w-full h-full object-contain" />
+                  className={current.caption ? 'w-full min-h-0 object-contain' : 'absolute inset-0 w-full h-full object-contain'} />
               ) : (
                 <img key={current.id} src={current.image_url} alt="" decoding="async" fetchPriority="high" onLoad={() => markLoaded(current.image_url)} onError={() => markLoaded(current.image_url)}
-                  className="absolute inset-0 w-full h-full object-contain" draggable={false} />
+                  className={current.caption ? 'w-full min-h-0 object-contain' : 'absolute inset-0 w-full h-full object-contain'} draggable={false} />
               )}
+              {current.caption && <p className={`shrink-0 px-5 text-white text-[1.0625rem] text-center leading-snug whitespace-pre-wrap break-words ${waitingImg ? 'invisible' : ''}`}>{current.caption}</p>}
+              </div>
               {waitingImg && (
                 <div className="absolute inset-0 flex items-center justify-center pointer-events-none" role="status" aria-label="사진을 불러오는 중">
                   <span className="w-10 h-10 rounded-full border-[3px] border-white/30 border-t-white animate-spin" />
@@ -565,7 +570,6 @@ export default function Stories({ posts, unavailable, openRequest, onOpenHandled
               <button onClick={() => step(1)} className="absolute right-0 top-24 bottom-28 w-2/3" aria-label="다음 스토리" />
               {/* 아래: 한마디 + 메시지 */}
               <div className="absolute bottom-0 inset-x-0 z-10 px-4 pt-10 pb-[calc(1rem+env(safe-area-inset-bottom))] bg-gradient-to-t from-black/70 to-transparent flex flex-col gap-3">
-                {current.caption && <p className="text-white text-[1.0625rem] text-center leading-snug whitespace-pre-wrap drop-shadow">{current.caption}</p>}
                 {/* 내 스토리: 기도·공감·댓글 숫자 / 다른 교우 스토리: 인스타그램처럼 '메시지 보내기' + 기도·공감·댓글 */}
                 {(() => {
                   const prayed = myReactions.has(`${current.id}:pray`);
