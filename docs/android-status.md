@@ -18,7 +18,7 @@
 ## Play 자동 올리기 (2026-11-30~)
 - `.github/workflows/android-release.yml` 을 Actions 에서 실행(track internal/production, version_name, notes) → 서명된 .aab → Play 업로드. 버전 코드 = 10 + 실행 번호
 - GitHub 비밀: `CG_SIGNING_KEY_B64`(signing.keystore base64) · `CG_SIGNING_INFO`(signing-key-info.txt 전체) · `PLAY_SERVICE_ACCOUNT_JSON`(말로 답장과 같은 서비스 계정, Play 에 가톨릭그램 출시 권한 줌) · `GOOGLE_SERVICES_JSON`
-- 첫 성공: 실행 4번 = 1.1.0 (코드 14) 내부 테스트, 실행 5번 = 1.1.0 (코드 15) 프로덕션 (2026-11-30). 내부 테스트 테스터는 Play 의 '관리자' 목록(운영자만)
+- 첫 성공: 실행 4번 = 1.1.0 (코드 14) 내부 테스트, 실행 5번 = 1.1.0 (코드 15) 프로덕션 (2026-11-30). 내부 테스트 테스터는 Play 의 '관리자' 목록(운영자만) · 실행 6번 = 1.2.0 (코드 16) 내부 테스트 (2026-12-30, 무음이면 내 공간 음악 끄기)
 
 ## 영상·사진 빠르게 (2026-11-30, 설정 전에는 예전대로)
 - 영상: Cloudflare Stream (`lib/stream.ts` 서버, `/api/stream`, `lib/stream-client.ts` 올리기, `lib/hls-video.ts` 틀기 — hls.js 1.5.20 CDN+SRI). Vercel 환경 변수 `CF_ACCOUNT_ID`·`CF_STREAM_TOKEN` 를 넣으면 켜짐. 예전 영상은 글 메뉴 '영상 가볍게 다시 올리기'(관리자)로 Stream 으로 옮김
