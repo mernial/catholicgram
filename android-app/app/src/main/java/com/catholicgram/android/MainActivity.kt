@@ -108,6 +108,7 @@ class MainActivity : ComponentActivity() {
         setupWebView()
         bridge = AppBridge(this)
         bridge.attach(web)
+        bridge.watchRinger() // 무음·진동이 바뀌면 웹에 알림 (내 공간 음악)
         Notifications.ensureChannel(this)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -155,6 +156,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        bridge.stopWatchingRinger()
         root.removeView(web)
         web.destroy()
         super.onDestroy()

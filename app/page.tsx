@@ -106,6 +106,7 @@ import { useSelectScope } from '@/lib/select-scope';
 import { callNative, exposeNativeHooks, isNativeApp, nativeLogin, nativeShare, onNative } from '@/lib/native-app';
 import { FCM_PREFIX } from '@/lib/fcm-shared';
 import { installNativePhotoMenu } from '@/lib/native-photo-menu';
+import { onRingerChange, phoneQuiet } from '@/lib/phone-silent';
 import { warmUpVideo } from '@/lib/hls-video';
 import { syncNativeBars } from '@/lib/theme';
 import { renderPostTextCard } from '@/lib/post-text-card';
@@ -2722,6 +2723,7 @@ export default function Home() {
   // 공간·프로필 카드를 여는 순간(누른 그 순간에 틀어야 휴대폰이 소리를 막지 않음): 곡이 있으면 튼다
   const startProfileMusic = (userId: string) => {
     if (profileMusicPlaying(userId)) return; // 이미 흐르는 중 (프로필 카드 → 공간 방문하기)
+    if (phoneQuiet()) return; // 휴대폰이 무음·진동이면 저절로 틀지 않음 (▶ 를 직접 누르면 틂) — 운영자 2026-12-30
     playProfileMusic(userId);
   };
   const toggleProfileMusic = (userId: string) => {
@@ -2730,6 +2732,8 @@ export default function Home() {
     playProfileMusic(userId);
   };
   const stopProfileMusic = () => { firstTouchRef.current?.(); profileAudioRef.current?.pause(); setProfileMusicNow(null); };
+  // 듣는 중에 휴대폰을 무음·진동으로 바꾸면 멈춤
+  useEffect(() => onRingerChange(r => { if ((r === 'silent' || r === 'vibrate') && profileAudioRef.current && !profileAudioRef.current.paused) profileAudioRef.current.pause(); }), []);
   // 공간에 들어오면 저절로 (운영자 요청): 어느 길로 들어왔든(아래 '내 공간' 탭·뒤로가기·알림·링크·앱을 다시 띄움) 그 공간 주인의 곡을 튼다.
   // 한 번 들어올 때 한 번만 (그 공간에서 ❚❚ 로 멈추면 다시 틀지 않음, 다른 화면에 갔다 오면 다시). 관리자 자신의 공간도
   const spaceOwner = activeTab === 'profile' ? viewingUserId : null;

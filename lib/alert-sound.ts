@@ -5,6 +5,7 @@
 //  - 띵동·성당 종소리·아멘 오르간·하프·방울·새소리·물방울: 음원 파일 없이 Web Audio 로 그 자리에서 만듦
 // 앱을 닫아 두었을 때 휴대폰 위쪽에 뜨는 알림의 소리는 휴대폰이 정함(웹 알림은 소리를 고를 수 없음) → 설정에 바꾸는 법 안내
 // 브라우저 정책상 사용자가 화면을 한 번 터치한 뒤부터 소리가 난다.
+import { phoneQuiet } from '@/lib/phone-silent';
 import { isAndroidDevice } from '@/lib/android-test';
 
 let ctx: AudioContext | null = null;
@@ -137,6 +138,7 @@ export const alertSoundName = (choice: string) => (choice === 'off' ? '소리 �
 
 let lastPlayedAt = 0;
 export function playAlertSound() {
+  if (phoneQuiet()) return; // 휴대폰이 무음·진동이면 앱 안 알림 소리도 내지 않음 (lib/phone-silent)
   // 같은 알림으로 두 번 울리지 않게 (푸시 + 앱 안 알림 창)
   if (Date.now() - lastPlayedAt < 5000) return;
   lastPlayedAt = Date.now();
