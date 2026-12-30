@@ -7,6 +7,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.media.AudioManager
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
@@ -108,10 +111,32 @@ class AppBridge(private val activity: MainActivity) {
         main.post { activity.web.evaluateJavascript(js, null) }
     }
 
-    fun onPageFinished() {}
+    fun onPageFinished() { emit("ringer", JSONObject().put("ringer", ringerMode())) }
     fun onResume() {
-        // 휴대폰 설정에서 알림 허용을 바꾸고 돌아왔을 수 있어서
-        emit("resume", JSONObject().put("notifications", notificationState()))
+        // 휴대폰 설정에서 알림 허용·무음을 바꾸고 돌아왔을 수 있어서
+        emit("resume", JSONObject().put("notifications", notificationState()).put("ringer", ringerMode()))
+    }
+
+    // ---------- 휴대폰 무음·진동 (운영자 2026-12-30 '핸드폰이 무음이면 내 공간 음악도 나오지 않아야') ----------
+    // 안드로이드는 무음이어도 '미디어 소리'(음악)는 따로 나와서 웹 화면이 알 수 없음 → 앱이 알려 줌: normal·vibrate·silent
+    fun ringerMode(): String = when ((activity.getSystemService(Context.AUDIO_SERVICE) as? AudioManager)?.ringerMode) {
+        AudioManager.RINGER_MODE_SILENT -> "silent"
+        AudioManager.RINGER_MODE_VIBRATE -> "vibrate"
+        else -> "normal"
+    }
+    private val ringerReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context?, i: Intent?) { emit("ringer", JSONObject().put("ringer", ringerMode())) }
+    }
+    private var ringerWatching = false
+    fun watchRinger() {
+        if (ringerWatching) return
+        ringerWatching = true
+        ContextCompat.registerReceiver(activity, ringerReceiver, IntentFilter(AudioManager.RINGER_MODE_CHANGED_ACTION), ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
+    fun stopWatchingRinger() {
+        if (!ringerWatching) return
+        ringerWatching = false
+        try { activity.unregisterReceiver(ringerReceiver) } catch (e: Exception) { /* 이미 풀림 */ }
     }
 
     private fun info(): JSONObject = JSONObject()
@@ -123,6 +148,7 @@ class AppBridge(private val activity: MainActivity) {
         .put("sdk", Build.VERSION.SDK_INT)
         .put("push", BuildConfig.PUSH_ENABLED)
         .put("notifications", notificationState())
+        .put("ringer", ringerMode())
 
     // ---------- 로그인 (크롬 창에서 하고 이 앱으로 돌아옴) ----------
 
